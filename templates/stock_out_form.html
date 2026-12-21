@@ -1,0 +1,358 @@
+{% extends 'base.html' %}
+{% block title %}新建出库单 - 冷库管理系统{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">📤 新建出库单</h2>
+    </div>
+    
+    <form method="post" id="stockOutForm">
+        {% csrf_token %}
+        
+        <div class="form-group">
+            <label>客户 *</label>
+            <select name="customer_id" class="form-control" required id="customerSelect">
+                <option value="">请选择客户</option>
+                {% for c in customers %}
+                <option value="{{ c.id }}" data-name="{{ c.name }}">{{ c.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="form-group">
+            <label>货品名称 *</label>
+            <select name="product_name" class="form-control" required id="productSelect" disabled>
+                <option value="">请先选择客户</option>
+            </select>
+        </div>
+        
+        <div class="form-group">
+            <label>选择入库批次 *</label>
+            <select name="batch_info" class="form-control" required id="batchSelect" disabled>
+                <option value="">请先选择货品</option>
+            </select>
+            <div id="batchCard" style="display:none; margin-top:8px; padding:9px 11px; background:#e8f5e9; border-left:3px solid #10b981; border-radius:4px; font-size:13px; line-height:1.7;"></div>
+            <div id="batchHint" style="display:none; margin-top:8px; padding:10px 12px; background:#f7f7f7; border-left:3px solid #b0b0b0; border-radius:4px; font-size:13px; color:#555; line-height:1.8;"></div>
+        </div>
+        
+        <div class="form-group">
+            <label>数量 *</label>
+            <input type="number" name="quantity" class="form-control" required min="0" step="0.01" id="quantityInput">
+            <small id="stockHint" style="color: #666;"></small>
+        </div>
+        
+        <div class="form-group">
+            <label>规格</label>
+            <input type="text" name="product_spec" class="form-control" id="specInput" readonly>
+        </div>
+        
+        <div class="form-group">
+            <label>单位</label>
+            <input type="text" name="product_unit" class="form-control" id="unitInput" readonly>
+        </div>
+        
+        <div class="form-group">
+            <label>库区</label>
+            <input type="text" name="warehouse_area" class="form-control" id="areaInput" readonly>
+        </div>
+        
+        <div class="form-group">
+            <label>库房</label>
+            <input type="text" name="warehouse_room" class="form-control" id="roomInput" readonly>
+        </div>
+        
+        <div class="form-group">
+            <label>入库日期（溯源）</label>
+            <input type="date" name="in_date" value="" class="form-control">
+        </div>
+        <!-- F4 (2026-09-17): 出库日期可录入 —— 补录历史出库单时按真实出库日计费, 不填默认录入当天 -->
+        <div class="form-group">
+            <label>出库日期（不填=今天）</label>
+            <input type="date" name="out_date" value="" class="form-control">
+        </div>
+                    <div class="form-group">
+                        <label>批次号</label>
+                        <input type="text" name="batch" class="form-control" id="batchInput" readonly>
+        </div>
+        
+        <div class="form-group">
+            <label>备注</label>
+            <textarea name="remark" class="form-control" rows="3"></textarea>
+        </div>
+        
+        <button type="submit" class="btn btn-success">✅ 提交出库</button>
+        <a href="{% url 'stock_out_list' %}" class="btn btn-primary" style="margin-left: 10px;">返回列表</a>
+    </form>
+</div>
+
+<script>
+window.CLEARED_BATCHES = {{ cleared_batches_json|default:"[]"|safe }};
+window.HIST_PRODUCTS  = {{ hist_products_json|default:"[]"|safe }};
+(function() {
+    var inventoryData = {{ inventory_json|safe }};
+    var clearedData = window.CLEARED_BATCHES || [];
+    var histData = window.HIST_PRODUCTS || [];
+
+    // ========== 2026-09-16 智能三层批次展示 ==========
+    // 批次号 202609101645 操作员看不懂 → 翻译成 2026-09-10 16:45
+    function fmtBatch(b) {
+        var t = String(b || '');
+        if (!/^\d{12}$/.test(t)) return t || '无批次号';
+        return t.slice(0,4) + '-' + t.slice(4,6) + '-' + t.slice(6,8) + ' ' + t.slice(8,10) + ':' + t.slice(10,12);
+    }
+    function humanBatchLabel(item, isPallet) {
+        var stock = isPallet ? ((parseFloat(item.pallet_count) || 0) + ' 托盘')
+                             : ((parseFloat(item.quantity) || 0) + (item.product_unit || '件'));
+        var loc = (item.warehouse_area || '') + (item.warehouse_room ? '-' + item.warehouse_room : '');
+        return fmtBatch(item.batch) + ' · 余 ' + stock + (loc ? ' · ' + loc : '');
+    }
+
+    // ========== 1. 选择客户 → 加载货品列表 ==========
+    document.getElementById('customerSelect').addEventListener('change', function() {
+        var customerId = this.value;  // select 的 value 永远是字符串
+        var productSelect = document.getElementById('productSelect');
+        var batchSelect = document.getElementById('batchSelect');
+        
+        productSelect.innerHTML = '<option value="">请选择货品</option>';
+        productSelect.disabled = true;
+        batchSelect.innerHTML = '<option value="">请先选择货品</option>';
+        batchSelect.disabled = true;
+        document.getElementById('specInput').value = '';
+        document.getElementById('unitInput').value = '';
+        document.getElementById('areaInput').value = '';
+        document.getElementById('roomInput').value = '';
+        document.getElementById('batchInput').value = '';
+        document.getElementById('quantityInput').value = '';
+        document.getElementById('stockHint').textContent = '';
+        
+        if (!customerId) return;
+        
+        // 过滤：该客户 + 有库存（quantity>0 或 pallet_count>0）
+        var customerItems = [];
+        for (var i = 0; i < inventoryData.length; i++) {
+            var item = inventoryData[i];
+            // 强制转字符串比较，防止类型不一致
+            var itemCid = item.customer_id != null ? String(item.customer_id) : '';
+            if (itemCid === customerId) {
+                var qty = parseFloat(item.quantity) || 0;
+                var pallets = parseFloat(item.pallet_count) || 0;
+                if (qty > 0 || pallets > 0) {
+                    customerItems.push(item);
+                }
+            }
+        }
+        
+        // 按货品名去重（有库存的）
+        var seen = {};
+        for (var j = 0; j < customerItems.length; j++) {
+            var name = customerItems[j].product_name;
+            if (!seen[name]) {
+                seen[name] = true;
+                var opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                productSelect.appendChild(opt);
+            }
+        }
+        // 2026-09-16: 该客户"已全部出清"的货品也列出来(加后缀), 否则操作员找不到货以为丢了
+        var histOfCustomer = {};
+        for (var h1 = 0; h1 < histData.length; h1++) {
+            if (String(histData[h1].customer_id) === customerId) {
+                histOfCustomer[histData[h1].product_name] = histData[h1];
+            }
+        }
+        for (var pn in histOfCustomer) {
+            if (seen[pn]) continue;
+            if (Number(histOfCustomer[pn].live_count) > 0) continue;
+            var o2 = document.createElement('option');
+            o2.value = pn;
+            o2.textContent = pn + '（已全部出清）';
+            o2.dataset.clearedOnly = '1';
+            productSelect.appendChild(o2);
+        }
+        if (productSelect.options.length <= 1) {
+            productSelect.innerHTML = '<option value="">该客户暂无库存</option>';
+        } else {
+            productSelect.disabled = false;
+        }
+    });
+
+    // ========== 2. 选择货品 → 加载入库批次列表 ==========
+    document.getElementById('productSelect').addEventListener('change', function() {
+        var customerId = document.getElementById('customerSelect').value;
+        var productName = this.value;
+        var batchSelect = document.getElementById('batchSelect');
+        
+        batchSelect.innerHTML = '<option value="">请选择入库批次</option>';
+        batchSelect.disabled = true;
+        
+        if (!productName) return;
+        
+        // 过滤：该客户 + 该货品 + 有库存
+        var batches = [];
+        for (var i = 0; i < inventoryData.length; i++) {
+            var item = inventoryData[i];
+            var itemCid = item.customer_id != null ? String(item.customer_id) : '';
+            var qty = parseFloat(item.quantity) || 0;
+            var pallets = parseFloat(item.pallet_count) || 0;
+            if (itemCid === customerId && item.product_name === productName && (qty > 0 || pallets > 0)) {
+                batches.push(item);
+            }
+        }
+        
+        var cardEl = document.getElementById('batchCard');
+        var hintEl = document.getElementById('batchHint');
+        cardEl.style.display = 'none'; cardEl.innerHTML = '';
+        hintEl.style.display = 'none'; hintEl.innerHTML = '';
+        batchSelect.style.display = '';
+
+        // 该货品历史上有几批 / 哪些已出清
+        var histInfo = null;
+        for (var h2 = 0; h2 < histData.length; h2++) {
+            if (String(histData[h2].customer_id) === customerId && histData[h2].product_name === productName) {
+                histInfo = histData[h2]; break;
+            }
+        }
+        var cleared = [];
+        for (var c2 = 0; c2 < clearedData.length; c2++) {
+            var cbitem = clearedData[c2];
+            if (String(cbitem.customer_id) === customerId && cbitem.product_name === productName) {
+                cleared.push(cbitem);
+            }
+        }
+
+        // ===== 第三层：该货品已全部出清 → 不显示空下拉, 给友好提示 =====
+        if (batches.length === 0) {
+            batchSelect.style.display = 'none';
+            var nBatch = histInfo ? histInfo.batch_count : cleared.length;
+            var lastD = histInfo ? (histInfo.last_in_date || '') : (cleared.length ? cleared[cleared.length - 1].in_date : '');
+            hintEl.innerHTML = '<strong>该货品已全部出清</strong>（历史共 ' + nBatch + ' 个批次' +
+                (lastD ? '，最后一批 ' + lastD : '') + '）。<br>仓库里已无此货，无需出库。<br>' +
+                '<span style="font-size:12px;color:#888;">若属历史漏录、确需补开出库单，请联系管理员。</span>';
+            hintEl.style.display = 'block';
+            return;
+        }
+
+        // ===== 第一/二层：有库存批次 → 翻译成人话 + 按入库日期倒序 =====
+        batches.sort(function (a, b) { return String(b.in_date || '').localeCompare(String(a.in_date || '')); });
+        for (var j = 0; j < batches.length; j++) {
+            var item = batches[j];
+            var isPallet = (item.fee_type || '').indexOf('托盘') !== -1;
+            var opt = document.createElement('option');
+            opt.value = item.batch || ('批次' + j);
+            opt.textContent = humanBatchLabel(item, isPallet);
+            opt.dataset.spec = item.product_spec || '';
+            opt.dataset.unit = isPallet ? '托盘' : (item.product_unit || '');
+            opt.dataset.area = item.warehouse_area || '';
+            opt.dataset.room = item.warehouse_room || '';
+            opt.dataset.batch = item.batch || '';
+            opt.dataset.quantity = isPallet ? (parseFloat(item.pallet_count) || 0) : (parseFloat(item.quantity) || 0);
+            opt.dataset.isPallet = isPallet ? '1' : '0';
+            opt.dataset.feeType = item.fee_type || '';
+            opt.dataset.feePrice = item.fee_price || '';
+            opt.dataset.palletCount = item.pallet_count || 0;
+            opt.dataset.inDate = item.in_date || '';
+            batchSelect.appendChild(opt);
+        }
+        batchSelect.disabled = false;
+
+        // 已出清批次：置灰分隔展示，仅供核对（不可选）
+        if (cleared.length) {
+            var sep = document.createElement('option');
+            sep.disabled = true;
+            sep.textContent = '——— 以下 ' + cleared.length + ' 个批次已出清，仅供核对，不可选 ———';
+            batchSelect.appendChild(sep);
+            for (var k2 = 0; k2 < cleared.length; k2++) {
+                var cbo = document.createElement('option');
+                cbo.disabled = true;
+                cbo.value = '__cleared__' + k2;
+                cbo.textContent = fmtBatch(cleared[k2].batch) + ' · 已出清 · 入库 ' + (cleared[k2].in_date || '');
+                cbo.dataset.cleared = '1';
+                batchSelect.appendChild(cbo);
+            }
+        }
+
+        // ===== 第一层：只有 1 个有库存批次 → 自动选中, 不显示下拉 =====
+        if (batches.length === 1) {
+            var it1 = batches[0];
+            var isP1 = (it1.fee_type || '').indexOf('托盘') !== -1;
+            batchSelect.value = it1.batch || '批次0';
+            batchSelect.dispatchEvent(new Event('change'));
+            batchSelect.style.display = 'none';
+            cardEl.innerHTML = '✅ 已自动选中唯一批次：<strong>' + humanBatchLabel(it1, isP1) + '</strong>' +
+                '<br><span style="color:#666;font-size:12px;">该货品只有这一批货，无需选择。' +
+                (cleared.length ? '另有 ' + cleared.length + ' 个批次已出清。' : '') + '</span>';
+            cardEl.style.display = 'block';
+        } else {
+            // ===== 第二层：多个批次 → 强制手动选择, 并说明有几批 =====
+            batchSelect.value = '';
+            hintEl.innerHTML = '该货品有 <strong>' + batches.length + ' 个批次</strong>有库存，请按入库时间核对后选择' +
+                (cleared.length ? '（另有 ' + cleared.length + ' 个批次已出清，见下拉底部置灰项）' : '') + '。';
+            hintEl.style.display = 'block';
+        }
+    });
+
+    // ========== 3. 选择批次 → 填充其他字段 + 显示库存提示 ==========
+    document.getElementById('batchSelect').addEventListener('change', function() {
+        var opt = this.options[this.selectedIndex];
+        if (!opt || !opt.dataset.quantity) return;
+        
+        var isPallet = opt.dataset.isPallet === '1';
+        document.getElementById('specInput').value = opt.dataset.spec || '';
+        document.getElementById('unitInput').value = opt.dataset.unit || '';
+        document.getElementById('areaInput').value = opt.dataset.area || '';
+        document.getElementById('roomInput').value = opt.dataset.room || '';
+        document.getElementById('batchInput').value = opt.dataset.batch || '';
+        var stockQty = parseFloat(opt.dataset.quantity) || 0;
+        var stockUnit = isPallet ? '托盘' : (opt.dataset.unit || '件');
+        document.getElementById('stockHint').textContent = '当前库存: ' + stockQty + ' ' + stockUnit;
+        document.getElementById('quantityInput').max = stockQty;
+    });
+
+    // ========== 4. 提交表单 ==========
+    document.getElementById('stockOutForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        var form = this;
+        var formData = new FormData(form);
+        var customerSelect = document.getElementById('customerSelect');
+        formData.append('customer_name', customerSelect.options[customerSelect.selectedIndex].getAttribute('data-name') || '');
+        
+        var quantity = parseFloat(formData.get('quantity') || 0);
+        var batchSelect = document.getElementById('batchSelect');
+        var stockQty = parseFloat(batchSelect.options[batchSelect.selectedIndex].dataset.quantity) || 0;
+        
+        if (quantity <= 0) {
+            alert('请输入有效的出库数量！');
+            return;
+        }
+        if (quantity > stockQty) {
+            alert('出库数量不能超过库存！当前库存: ' + stockQty);
+            return;
+        }
+        
+        // 从选中批次获取费用信息
+        var selectedOption = batchSelect.options[batchSelect.selectedIndex];
+        var selectedItem = selectedOption ? (selectedOption.dataset || {}) : {};
+        formData.append('fee_type',     selectedItem.feeType || '');
+        formData.append('fee_price',   selectedItem.feePrice || '');
+        formData.append('pallet_count', selectedItem.palletCount || 0);
+        formData.append('in_date',     selectedItem.inDate || '');
+        formData.append('product_spec', selectedItem.spec || '');
+        formData.append('product_unit', selectedItem.unit || '');
+        
+        fetch(form.action, { method: 'POST', body: formData })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (d.status === 'success') {
+                alert('出库单创建成功！单号：CK' + String(d.id).padStart(4, '0'));
+                window.location.href = '/stock-out/';
+            } else {
+                alert('提交失败：' + (d.error || d.message || '未知错误'));
+            }
+        })
+        .catch(function() { alert('网络错误，请重试'); });
+    });
+})();
+</script>
+{% endblock %}

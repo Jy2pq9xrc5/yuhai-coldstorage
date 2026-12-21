@@ -1,0 +1,29 @@
+[
+  {
+    "id": 1,
+    "username": "admin",
+    "password": "b3001a2db4b89a3d002da374ce14e4406babb8d1220a765172f617d286f33711",
+    "name": "系统管理员",
+    "role": "admin",
+    "is_active": 1,
+    "created_at": "2026-04-15 17:48:34"
+  },
+  {
+    "id": 2,
+    "username": "shi",
+    "password": "efd532ecd57a1dad3a580ba2e466c5932893d32e8d562c676a0243850015b67a",
+    "name": "石艳林",
+    "role": "admin",
+    "is_active": 1,
+    "created_at": "2026-04-15 17:59:26"
+  },
+  {
+    "id": 3,
+    "username": "萧",
+    "password": "cd9c687791a2197d60a11f6f7e9007a1306ab0a2ed7625a48af2ef4bd5ddf7c5",
+    "name": "萧春云",
+    "role": "admin",
+    "is_active": 1,
+    "created_at": "2026-04-22 11:24:15"
+  }
+]

@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+
+{% block title %}添加计费规则 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">💰 添加计费规则</h2>
+    </div>
+    
+    <form method="post">
+        {% csrf_token %}
+        
+        <div class="form-group">
+            <label>规则名称 *</label>
+            <input type="text" name="name" class="form-control" required placeholder="如：默认计费规则">
+        </div>
+        
+        <div class="form-group">
+            <label>计费类型 *</label>
+            <select name="fee_type" class="form-control" required id="ruleFeeTypeSelect">
+                <option value="">请选择</option>
+                <option value="按重量（元/千克/天）">按重量（元/千克/天）</option>
+                <option value="按托盘（元/托盘/天）">按托盘（元/托盘/天）</option>
+            </select>
+        </div>
+        
+        <div class="form-group">
+            <label>计费周期 *</label>
+            <select name="fee_period" class="form-control" required>
+                <option value="">请选择</option>
+                <option value="入库当日计费/出库当日不计费">入库当日计费/出库当日不计费</option>
+                <option value="入库当日不计费/出库当日计费">入库当日不计费/出库当日计费</option>
+                <option value="按自然日全量计费">按自然日全量计费</option>
+            </select>
+        </div>
+        
+        <div class="form-group">
+            <label>单价（元） *</label>
+            <select name="unit_price" class="form-control" required id="ruleFeePriceSelect">
+                <option value="">请先选择计费类型</option>
+            </select>
+        </div>
+        
+        <div class="form-group">
+            <label>最小计费单位</label>
+            <input type="text" name="min_unit" class="form-control" placeholder="如：0.5吨">
+        </div>
+        
+        <div class="form-group">
+            <label>免租期（天）</label>
+            <input type="number" name="free_days" class="form-control" min="0" value="0">
+        </div>
+        
+        <button type="submit" class="btn btn-success">✅ 保存规则</button>
+        <a href="{% url 'fee_rule_list' %}" class="btn btn-primary" style="margin-left: 10px;">返回列表</a>
+    </form>
+</div>
+
+<script>
+document.getElementById('ruleFeeTypeSelect').addEventListener('change', function() {
+    const feeType = this.value;
+    const priceSelect = document.getElementById('ruleFeePriceSelect');
+    priceSelect.innerHTML = '';
+    
+    if (feeType === '按重量（元/千克/天）') {
+        for (let p = 0.0010; p <= 0.0020; p += 0.0001) {
+            const val = p.toFixed(4);
+            priceSelect.innerHTML += `<option value="${val}">${val} 元/千克/天</option>`;
+        }
+    } else if (feeType === '按托盘（元/托盘/天）') {
+        for (let p = 1.0; p <= 3.0; p += 0.1) {
+            const val = p.toFixed(1);
+            priceSelect.innerHTML += `<option value="${val}">${val} 元/托盘/天</option>`;
+        }
+    } else {
+        priceSelect.innerHTML = '<option value="">请先选择计费类型</option>';
+    }
+});
+</script>
+{% endblock %}

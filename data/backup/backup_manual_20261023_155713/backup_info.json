@@ -1,0 +1,10 @@
+{
+  "name": "backup_manual_20261023_155713",
+  "type": "manual",
+  "description": "test;sleep 5",
+  "created_at": "2026-10-23 15:57:14",
+  "files": [
+    "cold_storage.db"
+  ],
+  "path": "/opt/coldstorage/data/backup/backup_manual_20261023_155713"
+}

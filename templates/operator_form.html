@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if operator %}编辑操作员{% else %}添加操作员{% endif %} - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">👤 {% if operator %}编辑操作员{% else %}添加操作员{% endif %}</h2>
+    </div>
+    
+    <form method="post" id="operatorForm">
+        {% csrf_token %}
+        
+        <div class="form-group">
+            <label>用户名 *</label>
+            <input type="text" name="username" class="form-control" required 
+                   value="{{ operator.username|default:'' }}" 
+                   placeholder="登录用户名（英文/数字）">
+        </div>
+        
+        <div class="form-group">
+            <label>密码 {% if not operator %}*{% endif %}</label>
+            <input type="password" name="password" class="form-control" 
+                   {% if not operator %}required{% endif %}
+                   placeholder="留空则保持原密码">
+        </div>
+        
+        <div class="form-group">
+            <label>姓名 *</label>
+            <input type="text" name="name" class="form-control" required
+                   value="{{ operator.name|default:'' }}"
+                   placeholder="操作员真实姓名">
+        </div>
+        
+        <div class="form-group">
+            <label>角色 *</label>
+            <select name="role" class="form-control" required>
+                <option value="admin" {% if operator.role == 'admin' %}selected{% endif %}>管理员</option>
+                <option value="operator" {% if operator.role == 'operator' or not operator %}selected{% endif %}>库管员</option>
+            </select>
+        </div>
+        
+        <button type="submit" class="btn btn-success">✅ 保存</button>
+        <a href="{% url 'operator_list' %}" class="btn btn-primary" style="margin-left: 10px;">返回列表</a>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('operatorForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const form = this;
+    const formData = new FormData(form);
+    
+    fetch(form.action, {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            alert('✅ 操作员保存成功！');
+            window.location.href = '/operators/';
+        } else {
+            alert('❌ 保存失败');
+        }
+    })
+    .catch(err => {
+        alert('❌ 网络错误，请重试');
+    });
+});
+</script>
+{% endblock %}

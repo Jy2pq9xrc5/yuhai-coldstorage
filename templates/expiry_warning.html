@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{% block title %}到期预警 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">⚠️ 到期预警</h2>
+    </div>
+    
+    <!-- 预警天数设置 -->
+    <form method="get" style="margin-bottom: 20px; display: flex; gap: 15px; align-items: center; justify-content: center;">
+        <label>预警天数:</label>
+        <select name="days" class="form-control" style="width: 120px;">
+            <option value="3" {% if warning_days == 3 %}selected{% endif %}>3天</option>
+            <option value="7" {% if warning_days == 7 %}selected{% endif %}>7天</option>
+            <option value="14" {% if warning_days == 14 %}selected{% endif %}>14天</option>
+            <option value="30" {% if warning_days == 30 %}selected{% endif %}>30天</option>
+        </select>
+        <button type="submit" class="btn btn-primary">🔍 筛选</button>
+    </form>
+    
+    {% if warnings %}
+    <div class="table-wrapper">
+<table>
+        <tr>
+            <th>客户</th>
+            <th>货品</th>
+            <th>库区-库房</th>
+            <th>批次</th>
+            <th>数量</th>
+            <th>到期日</th>
+            <th>剩余天数</th>
+            <th>状态</th>
+        </tr>
+        {% for w in warnings %}
+        <tr style="{% if w.days_left < 0 %}background: #ffebee;{% elif w.days_left <= 3 %}background: #fff3e0;{% endif %}">
+            <td>{{ w.customer_name }}</td>
+            <td>{{ w.product_name }}</td>
+            <td>{{ w.warehouse_area }}-{{ w.warehouse_room }}</td>
+            <td>{{ w.batch }}</td>
+            <td>{{ w.quantity }}</td>
+            <td>{{ w.expiry_date }}</td>
+            <td><strong style="color: {% if w.days_left < 0 %}red{% elif w.days_left <= 3 %}orange{% else %}#666{% endif %};">{{ w.days_left }}天</strong></td>
+            <td>
+                <span style="color: {% if w.days_left < 0 %}red{% else %}orange{% endif %}; font-weight: bold;">
+                    {{ w.status }}
+                </span>
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 60px; color: #27ae60;">
+        <h2>✅ 暂无临期商品</h2>
+        <p>所有在库商品都在安全期内</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

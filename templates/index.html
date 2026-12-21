@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+
+{% block title %}首页 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="stats">
+    <div class="stat-card">
+        <div class="stat-number">{{ customer_count }}</div>
+        <div class="stat-label">👥 客户总数</div>
+    </div>
+    <div class="stat-card success">
+        <div class="stat-number">{{ inventory_count }}</div>
+        <div class="stat-label">📦 库存品类</div>
+    </div>
+    <div class="stat-card warning">
+        <div class="stat-number">{{ stock_in_count }}</div>
+        <div class="stat-label">📥 入库记录</div>
+    </div>
+    <div class="stat-card danger">
+        <div class="stat-number">{{ stock_out_count }}</div>
+        <div class="stat-label">📤 出库记录</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header" style="justify-content: center;">
+        <h2 class="card-title">⚡ 快捷操作</h2>
+    </div>
+    <div class="quick-actions">
+        <a href="{% url 'stock_in_add' %}" class="btn btn-success quick-btn">
+            <div class="icon">➕</div>
+            <div>新建入库单</div>
+        </a>
+        <a href="{% url 'stock_out_add' %}" class="btn btn-primary quick-btn">
+            <div class="icon">➖</div>
+            <div>新建出库单</div>
+        </a>
+    </div>
+</div>
+{% endblock %}

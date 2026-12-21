@@ -1,0 +1,108 @@
+{% extends 'base.html' %}
+
+{% block title %}计费规则 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">💰 计费规则管理</h2>
+        <a href="{% url 'fee_rule_add' %}" class="btn btn-success" style="margin-top: 10px;">➕ 添加计费规则</a>
+    </div>
+
+    <div class="table-wrapper">
+<table>
+        <tr>
+            <th>编号</th>
+            <th>规则名称</th>
+            <th>计费类型</th>
+            <th>计费周期</th>
+            <th>单价</th>
+            <th>免租期(天)</th>
+            <th>创建日期</th>
+        </tr>
+        {% for r in rules %}
+        <tr>
+            <td>{{ r.id }}</td>
+            <td><strong>{{ r.name }}</strong></td>
+            <td>{{ r.fee_type }}</td>
+            <td>{{ r.fee_period }}</td>
+            <td>{{ r.unit_price }} 元</td>
+            <td>{{ r.free_days }}</td>
+            <td>{{ r.created_at|slice:":10" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" style="text-align: center; color: #999;">暂无计费规则，请添加</td></tr>
+        {% endfor %}
+    </table>
+    </div>
+</div>
+
+{# ===== 计费单价档位 (2026-09-16) ===== #}
+<div class="card" style="margin-top:16px;">
+    <div class="card-header">
+        <h2 class="card-title">🏷️ 计费单价档位</h2>
+        <div style="font-size:13px;color:#666;margin-top:6px;line-height:1.7;">
+            这里维护的就是<strong>入库单/出库单里「单价」下拉菜单的可选值</strong>（只能选、不能手输）。<br>
+            停用的档位不再出现在下拉里，但已开单据上的历史价格不受影响。
+            <span style="color:#c00;">改价请在此维护，不需要改代码。</span>
+        </div>
+    </div>
+
+    <div style="padding:12px 0; display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
+        <div>
+            <label style="font-size:13px;">计费方式</label>
+            <select id="poType" class="form-control" style="min-width:220px;">
+                {% for ft in fee_types %}<option value="{{ ft }}">{{ ft }}</option>{% endfor %}
+            </select>
+        </div>
+        <div>
+            <label style="font-size:13px;">单价（元）</label>
+            <input id="poPrice" type="number" step="0.0001" min="0.0001" class="form-control" style="width:150px;" placeholder="如 0.0013">
+        </div>
+        <button type="button" class="btn btn-success" onclick="addPriceOption()">➕ 新增档位</button>
+        <span id="poMsg" style="font-size:13px;"></span>
+    </div>
+
+    {% for ft, opts in options_by_type.items %}
+    <div style="margin:10px 0 4px;font-weight:600;">{{ ft }} <small style="color:#888;">（{{ opts|length }} 档）</small></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+        {% for o in opts %}
+        <span class="badge" style="padding:5px 9px;font-size:12px;{% if o.is_active %}background:#10b981;color:#fff;{% else %}background:#ddd;color:#666;{% endif %}">
+            {{ o.price }}
+            <a href="javascript:void(0)" onclick="togglePriceOption({{ o.id }})"
+               style="color:inherit;text-decoration:underline;margin-left:6px;">{% if o.is_active %}停用{% else %}启用{% endif %}</a>
+        </span>
+        {% endfor %}
+    </div>
+    {% empty %}
+    <div style="color:#c00;font-size:13px;">
+        暂无档位数据 —— 表单会回退到内置范围（按重量 0.0010~0.0030 / 按托盘 1.0~3.0）。新增一条即可接管。
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function poPost(url, data, cb) {
+    var fd = new FormData();
+    Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
+    fetch(url, { method: 'POST', body: fd, headers: { 'X-CSRFToken': '{{ csrf_token }}' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (d.status === 'success') { location.reload(); }
+            else { document.getElementById('poMsg').innerHTML = '<span style="color:#c00;">' + (d.message || '失败') + '</span>'; }
+        })
+        .catch(function (e) { document.getElementById('poMsg').innerHTML = '<span style="color:#c00;">请求失败: ' + e + '</span>'; });
+}
+function addPriceOption() {
+    var t = document.getElementById('poType').value;
+    var p = document.getElementById('poPrice').value;
+    if (!p) { document.getElementById('poMsg').innerHTML = '<span style="color:#c00;">请输入单价</span>'; return; }
+    poPost('/fee-rules/price-options/add/', { fee_type: t, price: p });
+}
+function togglePriceOption(id) {
+    poPost('/fee-rules/price-options/' + id + '/toggle/', {});
+}
+</script>
+{% endblock %}

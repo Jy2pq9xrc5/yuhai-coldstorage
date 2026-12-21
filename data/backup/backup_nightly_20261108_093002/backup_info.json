@@ -1,0 +1,10 @@
+{
+  "name": "backup_nightly_20261108_093002",
+  "type": "nightly",
+  "description": "每日自动备份",
+  "created_at": "2026-11-08 09:30:02",
+  "files": [
+    "cold_storage.db"
+  ],
+  "path": "/opt/coldstorage/data/backup/backup_nightly_20261108_093002"
+}

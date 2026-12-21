@@ -1,0 +1,256 @@
+{% extends 'base.html' %}
+
+{% block title %}出库记录 - 冷库管理系统{% endblock %}
+
+{% block content %}
+{# 2026-09-18: csrf 隐藏域 —— 作废 JS 从这里读令牌(原模板没有, iOS 无 cookie 时拿不到令牌→403) #}
+<input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">📤 出库记录</h2>
+            <p class="card-subtitle">共 {{ total_records }} 条记录
+            {% if void_count %}<span style="margin-left:10px;color:#c00;">已作废 {{ void_count }} 张</span>
+            <a href="?{% if not show_void %}show_void=1{% endif %}{% if start_date %}&start_date={{ start_date }}{% endif %}{% if end_date %}&end_date={{ end_date }}{% endif %}"
+               class="btn btn-sm void-toggle" style="font-size:11px;padding:2px 8px;margin-left:6px;">{% if show_void %}只看有效单据{% else %}查看已作废{% endif %}</a>{% endif %}</p><script>document.addEventListener('DOMContentLoaded',function(){var sid=new URLSearchParams(location.search).get('sid');if(!sid)return;document.querySelectorAll('a.void-toggle').forEach(function(a){if(a.href.indexOf('sid=')<0){a.href+=(a.href.indexOf('?')<0?'?':'&')+'sid='+sid;}});});</script>
+        </div>
+        <a href="{% url 'stock_out_add' %}" class="btn btn-success btn-sm">
+            <span>➕</span>
+            <span>新建</span>
+        </a>
+    </div>
+    
+    <!-- 日期筛选 -->
+    <form method="get" class="filter-bar">
+        <div class="form-group">
+            <label>开始日期</label>
+            <input type="date" name="start_date" value="{{ start_date }}" class="form-control">
+        </div>
+        <div class="form-group">
+            <label>结束日期</label>
+            <input type="date" name="end_date" value="{{ end_date }}" class="form-control">
+        </div>
+        <div class="form-group" style="flex: 0; display: flex; align-items: flex-end; gap: 8px; justify-content: center;">
+            <button type="submit" class="btn btn-primary btn-sm">🔍 查询</button>
+            <a href="{% url 'stock_out_list' %}" class="btn btn-secondary btn-sm">↺ 重置</a>
+        </div>
+    </form>
+
+    {# ===== 勾选批量打印按钮栏 ===== #}
+    {% if operator_role %}
+    <div class="filter-bar" style="border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: nowrap; text-align: center;">
+        <span style="font-size:13px; color:#666;">已选 <strong id="selCount">0</strong> 条</span>
+        <button type="button" class="btn btn-primary btn-sm" onclick="printSelected()">🖨️ 打印选中</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="checkAll()">全选</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="uncheckAll()">取消全选</button>
+    </div>
+    {% endif %}
+    
+    {# ===== 口径说明 (C1, 2026-09-16) ===== #}
+    <div style="font-size:12px; color:#888; margin:0 0 8px 2px; line-height:1.6;">
+        ℹ️ <strong>库费口径</strong>：本列 = <strong>本笔出库对该批次仓储费的贡献额</strong>
+        —— 即这批货出库后、因此少占用的仓储费（按批次时间线逐日累加）。
+        同一批次各笔之和 = 该批次已出库货品贡献的仓储费，与「费用统计 / 对账单」同源同口径。
+        （在库未出库的货不在此列显示，其对账单费用见「费用统计」。）
+    </div>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th><input type="checkbox" id="checkAll" onchange="toggleAll(this)"></th>
+                    <th>编号</th>
+                    <th>客户</th>
+                    <th>货品</th>
+                    <th>入库日期</th>
+                    <th>数量</th>
+                    <th>库费</th>
+                    <th>日期</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in records %}
+                <tr data-id="{{ r.id }}" {% if r.is_void %}style="background-color:#fafafa;opacity:0.65;"{% elif r.printed %}style="background-color: #f0f0f0;"{% endif %}>
+                    <td><input type="checkbox" class="row-check" value="{{ r.id }}" data-printed="{{ r.printed|default:'0' }}"></td>
+                    <td><span class="badge badge-info">CK{{ r.id|stringformat:"04d" }}</span>{% if r.is_void %}<br><span class="badge" style="background:#9e9e9e;color:#fff;font-size:10px;">已作废</span>{% endif %}</td>
+                    <td><strong>{{ r.customer_name }}</strong></td>
+                    <td>
+                        {{ r.product_name }}
+                        <br><small class="text-muted">{{ r.warehouse_area }}-{{ r.warehouse_room }}</small>
+                    </td>
+                    <td><small>{{ r.in_date|default:"—" }}</small></td>
+                    <td>
+                        <strong>{{ r.quantity|floatformat:0 }}{% if r.product_unit %}{{ r.product_unit }}{% endif %}</strong>
+                        {% if r.pallet_count and r.pallet_count > 0 %}<br><small>{{ r.pallet_count|floatformat:0 }} 托</small>{% endif %}
+                    </td>
+                    <td>
+                        {% if r.storage_fee and r.storage_fee > 0 %}
+                            <strong style="color:#e53e3e;">¥{{ r.storage_fee|floatformat:2 }}</strong>
+                        {% else %}
+                            <span style="color:#999;">¥0.00</span>
+                        {% endif %}
+                        <br><small style="color:#888;">{{ r.fee_type|default:"未知" }}</small>
+                    </td>
+                    <td><small>{{ r.out_date|default:r.created_at|slice:":10" }}</small></td>
+                    <td>
+                        <div class="btn-group">
+                            {% if r.printed %}
+                            <span class="badge" style="background:#10b981; color:white; font-size:11px; padding:3px 6px; margin-right:4px;">✅ 已打印</span>
+                            {% endif %}
+                            {% if r.is_void %}
+                            <span style="font-size:11px;color:#888;">作废于 {{ r.voided_at|default:'—' }}{% if r.voided_by %} · {{ r.voided_by }}{% endif %}{% if r.void_reason %}<br>原因：{{ r.void_reason }}{% endif %}</span>
+                            {% elif operator_role %}
+                            <a href="/stock-out/{{ r.id }}/edit/" class="btn btn-sm" style="background: #f59e0b; color: white;">✏️</a>
+                            <button onclick="deleteStockOut({{ r.id }})" class="btn btn-sm btn-danger" title="作废（单据保留，库存回补）">🚫</button>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6">
+                        <div class="empty-state">
+                            <div class="icon">📦</div>
+                            <p>暂无出库记录</p>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+    <!-- 分页 -->
+    {% if total_pages > 1 %}
+    <div class="pagination">
+        {% if has_prev %}
+        <a href="?page={{ current_page|add:-1 }}&start_date={{ start_date }}&end_date={{ end_date }}">←</a>
+        {% else %}
+        <span class="disabled">←</span>
+        {% endif %}
+        
+        {% for p in page_range %}
+            {% if p == '...' %}
+            <span>...</span>
+            {% elif p == current_page %}
+            <span class="current">{{ p }}</span>
+            {% else %}
+            <a href="?page={{ p }}&start_date={{ start_date }}&end_date={{ end_date }}">{{ p }}</a>
+            {% endif %}
+        {% endfor %}
+        
+        {% if has_next %}
+        <a href="?page={{ current_page|add:1 }}&start_date={{ start_date }}&end_date={{ end_date }}">→</a>
+        {% else %}
+        <span class="disabled">→</span>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.text-muted { color: var(--gray-500); font-size: 0.75rem; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 全选/取消
+function toggleAll(src) {
+    document.querySelectorAll('.row-check').forEach(function(cb) { cb.checked = src.checked; });
+    updateCount();
+}
+function checkAll() {
+    document.querySelectorAll('.row-check').forEach(function(cb) { cb.checked = true; });
+    updateCount();
+}
+function uncheckAll() {
+    document.querySelectorAll('.row-check').forEach(function(cb) { cb.checked = false; });
+    updateCount();
+}
+function updateCount() {
+    var n = document.querySelectorAll('.row-check:checked').length;
+    var el = document.getElementById('selCount');
+    if (el) el.textContent = n;
+}
+document.querySelectorAll('.row-check').forEach(function(cb) {
+    cb.addEventListener('change', updateCount);
+});
+// 打印选中
+function printSelected() {
+    var ids = [];
+    var printedCount = 0;
+    document.querySelectorAll('.row-check:checked').forEach(function(cb) {
+        ids.push(cb.value);
+        if (cb.dataset.printed === '1') printedCount++;
+    });
+    if (!ids.length) { alert('请先勾选要打印的记录'); return; }
+    
+    // 如果有已打印的记录，弹窗确认
+    if (printedCount > 0) {
+        if (!confirm('您选择的 ' + ids.length + ' 条记录中有 ' + printedCount + ' 条已打印过。\n\n确定要再次打印吗？')) {
+            return;
+        }
+    }
+    
+    // 2026-10-10: 新标签页打开打印页时带上 sid —— 浏览器无 Cookie 场景(iOS ITP/直连IP)靠它恢复会话,
+    // 否则 @login_required 判定未登录 → 302 回登录页
+    var sid = '{{ itp_sid|default:"" }}';
+    if (!sid) {
+        sid = new URLSearchParams(window.location.search).get('sid') || '';
+    }
+    var sidQ = sid ? '&sid=' + encodeURIComponent(sid) : '';
+    window.open('/stock-out/print-selected/?ids=' + ids.join(',') + sidQ, '_blank');
+}
+
+function deleteStockOut(id) {
+    var reason = prompt('作废此出库单？\n\n· 单据不会删除，会保留在台账里（可点右上"查看已作废"翻阅）\n· 该笔货退回库存，库费自动重算\n\n可填写作废原因（建议填，便于日后查账）：');
+    if (reason === null) return;
+
+    var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || 
+                    document.cookie.match(/csrftoken=([^;]+)/)?.[1];
+    
+    // 2026-09-18: fetch 带上当前页的 sid(iOS ITP 场景靠它恢复会话, 否则 CSRF/登录校验不过)
+    var sid = new URLSearchParams(window.location.search).get('sid');
+    var sidQ = sid ? '?sid=' + encodeURIComponent(sid) : '';
+    
+    fetch('/stock-out/' + id + '/delete/' + sidQ, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': csrfToken || '',
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ reason: reason })
+    })
+    .then(function(res) {
+        if (res.redirected || res.status === 302 || res.status === 301) {
+            alert('登录已过期');
+            window.location.href = '/login/';
+            return;
+        }
+        const contentType = res.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+            return res.json();
+        }
+        return res.text().then(function(text) {
+            throw new Error('服务器响应异常');
+        });
+    })
+    .then(function(data) {
+        if (!data) return;
+        if (data.status === 'success') {
+            alert(data.message || '已作废（库存已回补，单据保留在台账中）！');
+            location.reload();
+        } else {
+            alert('作废未成功：' + (data.message || data.error || ''));
+        }
+    })
+    .catch(function(err) {
+        alert('作废未成功：' + err.message);
+    });
+}
+</script>
+{% endblock %}

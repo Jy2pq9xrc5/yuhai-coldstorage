@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+
+{% block title %}数据归档 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">📦 数据归档</h2>
+            <p class="card-subtitle">归档旧数据以减小主库文件大小</p>
+        </div>
+        <a href="{% url 'system_status' %}" class="btn btn-secondary btn-sm">← 返回</a>
+    </div>
+
+    <div style="background: var(--primary-light); border: 1px solid var(--primary); padding: 14px; border-radius: 8px; margin-bottom: 20px;">
+        <h4 style="color: var(--primary-dark); margin-bottom: 8px;">ℹ️ 关于数据归档</h4>
+        <ul style="color: var(--primary-dark); margin: 0; padding-left: 20px; font-size: 14px;">
+            <li>归档会将超过365天的出入库记录移至归档文件</li>
+            <li>归档后的数据可以通过"恢复"功能重新导入主库</li>
+            <li>归档文件采用gzip压缩，节省存储空间</li>
+            <li>建议定期归档以保持系统性能</li>
+        </ul>
+    </div>
+
+    <div style="margin-bottom: 20px;">
+        <button onclick="archiveData()" class="btn btn-primary">📦 归档旧数据</button>
+    </div>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>归档文件</th>
+                    <th>数据类型</th>
+                    <th>归档日期</th>
+                    <th style="text-align:center;">记录数</th>
+                    <th style="text-align:right;">大小</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for archive in archives %}
+                <tr>
+                    <td style="font-family: monospace; font-size: 12px; word-break: break-all;">{{ archive.filename }}</td>
+                    <td>
+                        {% if archive.type == 'stock_in' %}
+                        <span style="color: var(--success);">入库记录</span>
+                        {% elif archive.type == 'stock_out' %}
+                        <span style="color: var(--danger);">出库记录</span>
+                        {% else %}
+                        <span style="color: var(--gray-500);">{{ archive.type }}</span>
+                        {% endif %}
+                    </td>
+                    <td style="white-space: nowrap;">{{ archive.date }}</td>
+                    <td style="text-align:center;">{{ archive.count }}</td>
+                    <td style="text-align:right; white-space:nowrap;">{{ archive.size_mb }} MB</td>
+                    <td>
+                        <button onclick="restoreArchive('{{ archive.filename }}')" class="btn btn-sm btn-warning">恢复</button>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" style="text-align: center; color: var(--gray-400); padding: 40px;">
+                        暂无归档数据
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<style>
+.btn-warning { background: var(--warning); color: white; }
+.btn-warning:hover { background: #d97706; }
+</style>
+
+<script>
+function archiveData() {
+    const date = prompt('请输入归档截止日期（格式：YYYY-MM-DD），留空则默认365天前：');
+    if (date === null) return;
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        alert('日期格式不正确，请使用 YYYY-MM-DD 格式');
+        return;
+    }
+    if (!confirm('确定要归档此日期之前的数据吗？')) return;
+
+    const body = date ? JSON.stringify({archive_date: date}) : '{}';
+    fetch('/api/system/archive/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || ''
+        },
+        body: body
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            alert('✅ 归档成功！\n归档入库：' + data.archived.stock_in + ' 条\n归档出库：' + data.archived.stock_out + ' 条');
+            location.reload();
+        } else {
+            alert('❌ 归档失败：' + data.error);
+        }
+    });
+}
+
+function restoreArchive(filename) {
+    if (!confirm('⚠️ 警告：恢复归档将把历史数据重新导入主库！\n\n确定要继续吗？')) return;
+    fetch('/api/system/archive/' + encodeURIComponent(filename) + '/restore/', {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || ''
+        }
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            alert('✅ 恢复成功！共恢复 ' + data.restored_count + ' 条记录');
+            location.reload();
+        } else {
+            alert('❌ 恢复失败：' + data.error);
+        }
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,539 @@
+"""
+冷库系统数据存储层 - 使用JSON文件存储
+"""
+import json
+import os
+from datetime import datetime
+from pathlib import Path
+
+# 数据文件路径
+DATA_DIR = Path(__file__).parent.parent / 'data'
+DATA_DIR.mkdir(exist_ok=True)
+
+# 固定库区库房结构
+WAREHOUSE_STRUCTURE = {
+    'A': [f'A{i}' for i in range(1, 7)],   # A库区：6个库房
+    'B': [f'B{i}' for i in range(1, 9)],   # B库区：8个库房
+    'C': [f'C{i}' for i in range(1, 9)],   # C库区：8个库房
+    'D': ['D1'],                            # D库区：1个库房
+}
+
+# 计费类型
+FEE_TYPES = ['按重量（元/吨/天）', '按件数（元/件/天）', '按托盘（元/板/天）', '固定月费']
+
+# 计费周期
+FEE_PERIODS = ['入库当日计费/出库当日不计费', '入库当日不计费/出库当日计费', '按自然日全量计费']
+
+
+def load_json_file(filename):
+    """加载JSON文件"""
+    filepath = DATA_DIR / filename
+    if not filepath.exists():
+        return []
+    try:
+        with open(filepath, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except:
+        return []
+
+
+def save_json_file(filename, data):
+    """保存JSON文件"""
+    filepath = DATA_DIR / filename
+    with open(filepath, 'w', encoding='utf-8') as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+# ==================== 客户管理 ====================
+# =====================================================
+# 客户管理模块 - 完整重写版本
+# =====================================================
+
+def get_customers():
+    """获取所有客户"""
+    try:
+        return load_json_file('customers.json')
+    except:
+        return []
+
+def get_customer_by_id(customer_id):
+    """根据ID获取客户 - 统一类型"""
+    customers = get_customers()
+    # 统一转换为整数比较
+    try:
+        customer_id = int(customer_id)
+    except:
+        return None
+    
+    for c in customers:
+        try:
+            if int(c.get('id', 0)) == customer_id:
+                return c
+        except:
+            continue
+    return None
+
+def save_customer(customer_data):
+    """新增客户 - 完整边界处理
+    
+    规则：
+    1. 客户列表为空时，新增第一个客户 ID=1
+    2. 列表非空时，新增客户ID = 当前最大ID + 1
+    """
+    try:
+        customers = get_customers()
+        
+        # 边界处理：空列表
+        if not customers:
+            new_id = 1
+        else:
+            # 获取所有有效ID
+            existing_ids = [c.get('id', 0) for c in customers if c.get('id') and isinstance(c.get('id'), int)]
+            
+            if existing_ids:
+                max_id = max(existing_ids)
+                new_id = max_id + 1
+            else:
+                # 如果没有有效ID，从1开始
+                new_id = 1
+        
+        customer_data['id'] = new_id
+        customer_data['created_at'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        customers.append(customer_data)
+        save_json_file('customers.json', customers)
+        
+        return customer_data
+        
+    except Exception as e:
+        print(f"保存客户错误: {e}")
+        raise
+
+def update_customer(customer_id, customer_data):
+    """编辑客户 - 完整边界处理"""
+    try:
+        customers = get_customers()
+        customer_id = int(customer_id)
+        
+        updated = False
+        for i, c in enumerate(customers):
+            try:
+                if int(c.get('id', 0)) == customer_id:
+                    customers[i].update(customer_data)
+                    updated = True
+                    break
+            except:
+                continue
+        
+        if not updated:
+            raise Exception(f"客户ID {customer_id} 不存在")
+        
+        save_json_file('customers.json', customers)
+        
+    except Exception as e:
+        print(f"更新客户错误: {e}")
+        raise
+def delete_customer(customer_id):
+    """删除客户 - 完整边界处理"""
+    try:
+        customers = get_customers()
+        customer_id = int(customer_id)
+        customers = [c for c in customers if int(c.get('id', 0)) != customer_id]
+        save_json_file('customers.json', customers)
+        
+    except Exception as e:
+        print(f"删除客户错误: {e}")
+        raise
+
+def get_operators():
+    """获取所有操作员"""
+    return load_json_file('operators.json')
+
+
+def get_operator_by_id(operator_id):
+    """根据ID获取操作员"""
+    operators = get_operators()
+    for o in operators:
+        if o.get('id') == operator_id:
+            return o
+    return None
+
+
+def save_operator(operator_data):
+    """保存操作员"""
+    operators = get_operators()
+    operator_data['id'] = len(operators) + 1
+    operator_data['created_at'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    operators.append(operator_data)
+    save_json_file('operators.json', operators)
+    return operator_data
+
+
+def update_operator(operator_id, operator_data):
+    """更新操作员"""
+    operators = get_operators()
+    for i, o in enumerate(operators):
+        if o.get('id') == operator_id:
+            operator_data['id'] = operator_id
+            operators[i] = operator_data
+            save_json_file('operators.json', operators)
+            return operator_data
+    return None
+
+
+def delete_operator(operator_id):
+    """删除操作员"""
+    operators = get_operators()
+    operators = [o for o in operators if o.get('id') != operator_id]
+    save_json_file('operators.json', operators)
+
+
+def verify_operator(username, password):
+    """验证操作员登录"""
+    operators = get_operators()
+    for o in operators:
+        if o.get('username') == username and o.get('password') == password:
+            return o
+    return None
+
+
+# ==================== 工具函数 ====================
+def get_warehouse_areas():
+    """获取所有库区"""
+    return list(WAREHOUSE_STRUCTURE.keys())
+
+
+def get_warehouse_rooms(area):
+    """获取指定库区的所有库房"""
+    return WAREHOUSE_STRUCTURE.get(area, [])
+
+
+def init_data():
+    """初始化数据文件"""
+    if not (DATA_DIR / 'customers.json').exists():
+        save_json_file('customers.json', [])
+    if not (DATA_DIR / 'products.json').exists():
+        save_json_file('products.json', [])
+    if not (DATA_DIR / 'stock_in.json').exists():
+        save_json_file('stock_in.json', [])
+    if not (DATA_DIR / 'stock_out.json').exists():
+        save_json_file('stock_out.json', [])
+    if not (DATA_DIR / 'inventory.json').exists():
+        save_json_file('inventory.json', [])
+    if not (DATA_DIR / 'fee_rules.json').exists():
+        save_json_file('fee_rules.json', [])
+    # 初始化默认管理员
+    if not (DATA_DIR / 'operators.json').exists():
+        save_json_file('operators.json', [
+            {'id': 1, 'username': 'admin', 'password': 'admin123', 'name': '系统管理员', 'role': 'admin', 'created_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+        ])
+
+
+# ==================== 货品管理 ====================
+
+def get_products():
+    """获取所有货品"""
+    return load_json_file('products.json')
+
+def save_product(product_data):
+    """保存货品"""
+    products = get_products()
+    products.append(product_data)
+    save_json_file('products.json', products)
+    return product_data
+
+# ==================== 入库记录 ====================
+
+def get_stock_in_records():
+    """获取入库记录"""
+    try:
+        return load_json_file('stock_in.json')
+    except:
+        return []
+
+def save_stock_in(record_data):
+    """保存入库记录并更新库存"""
+    stock_in = get_stock_in_records()
+    
+    # 生成新ID
+    if stock_in:
+        max_id = max((r.get('id', 0) for r in stock_in if r.get('id')), default=0)
+        new_id = max_id + 1
+    else:
+        new_id = 1
+    
+    now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    record_data['id'] = new_id
+    record_data['created_at'] = now
+    record_data['in_date'] = record_data.get('in_date') or now[:10]  # 入库日期默认为今天
+    
+    stock_in.append(record_data)
+    save_json_file('stock_in.json', stock_in)
+    
+    # 更新库存
+    update_inventory_on_stock_in(record_data)
+    
+    return record_data
+
+def update_inventory_on_stock_in(record_data):
+    """入库时更新库存"""
+    inventory = get_inventory()
+    
+    # 查找是否已有相同客户、货品、库区、库房、批次的库存
+    found = False
+    for item in inventory:
+        # 统一批次字段比较（空值统一处理）
+        item_batch = item.get('batch') or ''
+        record_batch = record_data.get('batch') or ''
+        
+        if (str(item.get('customer_id')) == str(record_data.get('customer_id')) and
+            item.get('product_name') == record_data.get('product_name') and
+            item.get('warehouse_area') == record_data.get('warehouse_area') and
+            item.get('warehouse_room') == record_data.get('warehouse_room') and
+            item_batch == record_batch):
+            # 更新数量
+            item['quantity'] = float(item.get('quantity', 0)) + float(record_data.get('quantity', 0))
+            found = True
+            break
+    
+    if not found:
+        # 新增库存记录
+        new_inventory = {
+            'id': len(inventory) + 1,
+            'customer_id': record_data.get('customer_id'),
+            'customer_name': record_data.get('customer_name'),
+            'product_name': record_data.get('product_name'),
+            'product_spec': record_data.get('product_spec'),
+            'product_unit': record_data.get('product_unit'),
+            'warehouse_area': record_data.get('warehouse_area'),
+            'warehouse_room': record_data.get('warehouse_room'),
+            'batch': record_data.get('batch', ''),
+            'quantity': float(record_data.get('quantity', 0)),
+            'in_date': record_data.get('in_date') or record_data.get('created_at', '')[:10],
+            'expiry_date': record_data.get('expiry_date', ''),
+            'fee_type': record_data.get('fee_type', ''),
+            'fee_price': record_data.get('fee_price', ''),
+            'created_at': record_data.get('created_at', '')
+        }
+        inventory.append(new_inventory)
+    
+    save_json_file('inventory.json', inventory)
+
+# ==================== 出库记录 ====================
+
+def get_stock_out_records():
+    """获取出库记录"""
+    try:
+        return load_json_file('stock_out.json')
+    except:
+        return []
+
+def save_stock_out(record_data):
+    """保存出库记录并更新库存"""
+    stock_out = get_stock_out_records()
+    
+    # 生成新ID
+    if stock_out:
+        max_id = max((r.get('id', 0) for r in stock_out if r.get('id')), default=0)
+        new_id = max_id + 1
+    else:
+        new_id = 1
+    
+    now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    record_data['id'] = new_id
+    record_data['created_at'] = now
+    record_data['out_date'] = record_data.get('out_date') or now[:10]  # 出库日期默认为今天
+    
+    stock_out.append(record_data)
+    save_json_file('stock_out.json', stock_out)
+    
+    # 更新库存
+    update_inventory_on_stock_out(record_data)
+    
+    return record_data
+
+def update_inventory_on_stock_out(record_data):
+    """出库时更新库存"""
+    inventory = get_inventory()
+    
+    # 查找匹配的库存记录
+    for item in inventory:
+        # 统一批次字段比较（空值统一处理）
+        item_batch = item.get('batch') or ''
+        record_batch = record_data.get('batch') or ''
+        
+        if (str(item.get('customer_id')) == str(record_data.get('customer_id')) and
+            item.get('product_name') == record_data.get('product_name') and
+            item.get('warehouse_area') == record_data.get('warehouse_area') and
+            item.get('warehouse_room') == record_data.get('warehouse_room') and
+            item_batch == record_batch):
+            # 减少数量
+            item['quantity'] = float(item.get('quantity', 0)) - float(record_data.get('quantity', 0))
+            # 如果数量为0或负数，删除该库存记录
+            if item['quantity'] <= 0:
+                inventory.remove(item)
+            break
+    
+    save_json_file('inventory.json', inventory)
+    return record_data
+
+
+
+# ==================== 库存管理 ====================
+
+def get_inventory():
+    """获取库存"""
+    try:
+        return load_json_file('inventory.json')
+    except:
+        return []
+
+# ==================== 计费规则 ====================
+
+def get_fee_rules():
+    """获取计费规则"""
+    try:
+        return load_json_file('fee_rules.json')
+    except:
+        return []
+
+def save_fee_rule(fee_rule_data):
+    """保存计费规则"""
+    fee_rules = get_fee_rules()
+    fee_rules.append(fee_rule_data)
+    save_json_file('fee_rules.json', fee_rules)
+    return fee_rule_data
+
+# ==================== 操作员管理 ====================
+
+def get_operators():
+    """获取操作员"""
+    try:
+        return load_json_file('operators.json')
+    except:
+        return []
+
+def get_operator_by_id(operator_id):
+    """根据ID获取操作员"""
+    operators = get_operators()
+    for o in operators:
+        if o.get('id') == operator_id:
+            return o
+    return None
+
+def save_operator(operator_data):
+    """保存操作员"""
+    operators = get_operators()
+    operator_data['id'] = len(operators) + 1
+    operators.append(operator_data)
+    save_json_file('operators.json', operators)
+    return operator_data
+
+def update_operator(operator_id, operator_data):
+    """更新操作员"""
+    operators = get_operators()
+    for i, o in enumerate(operators):
+        if o.get('id') == operator_id:
+            operators[i].update(operator_data)
+            break
+    save_json_file('operators.json', operators)
+
+def delete_operator(operator_id):
+    """删除操作员"""
+    operators = get_operators()
+    operators = [o for o in operators if o.get('id') != operator_id]
+    save_json_file('operators.json', operators)
+
+def verify_operator(username, password):
+    """验证操作员登录"""
+    operators = get_operators()
+    for o in operators:
+        if o.get('username') == username and o.get('password') == password:
+            return o
+    return None
+
+# ==================== 工具函数 ====================
+
+WAREHOUSE_STRUCTURE = {
+    'A': ['A1', 'A2', 'A3', 'A4', 'A5', 'A6'],
+    'B': ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8'],
+    'C': ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8'],
+    'D': ['D1'],
+}
+
+FEE_TYPES = ['吨/天', '件/天', '箱/天', '板/天', 'kg/天']
+FEE_PERIODS = ['入库当日计费/出库当日不计费', '入库当日不计费/出库当日计费', '按自然日全量计费']
+
+def get_warehouse_areas():
+    """获取所有库区"""
+    return list(WAREHOUSE_STRUCTURE.keys())
+
+def get_warehouse_rooms(area):
+    """获取指定库区的所有库房"""
+    return WAREHOUSE_STRUCTURE.get(area, [])
+
+def init_data():
+    """初始化数据"""
+    pass
+
+def calculate_storage_fee(customer_id, start_date=None, end_date=None):
+    """计算客户仓储费用"""
+    from datetime import datetime
+    
+    inventory = get_inventory()
+    fee_details = []
+    total_fee = 0
+    
+    # 筛选该客户的库存
+    customer_inventory = [item for item in inventory if int(item.get('customer_id', 0)) == int(customer_id)]
+    
+    for item in customer_inventory:
+        # 获取计费信息
+        fee_type = item.get('fee_type', '')
+        fee_price = float(item.get('fee_price', 0) or 0)
+        quantity = float(item.get('quantity', 0) or 0)
+        in_date = item.get('in_date', '')
+        
+        # 计算在库天数
+        if in_date:
+            try:
+                start = datetime.strptime(in_date, '%Y-%m-%d')
+                end = datetime.now()
+                days = (end - start).days + 1
+                if days < 1:
+                    days = 1
+            except:
+                days = 1
+        else:
+            days = 1
+        
+        # 计算费用
+        if fee_price > 0:
+            fee = quantity * fee_price * days
+        else:
+            fee = 0
+        
+        total_fee += fee
+        
+        fee_details.append({
+            'product_name': item.get('product_name', ''),
+            'product_spec': item.get('product_spec', ''),
+            'warehouse_area': item.get('warehouse_area', ''),
+            'warehouse_room': item.get('warehouse_room', ''),
+            'batch': item.get('batch', ''),
+            'quantity': quantity,
+            'fee_type': fee_type,
+            'fee_price': fee_price,
+            'in_date': in_date,
+            'days': days,
+            'fee': round(fee, 2)
+        })
+    
+    return {
+        'total_fee': round(total_fee, 2),
+        'fee_details': fee_details
+    }
+
+def generate_statement(customer_id):
+    """生成对账单"""
+    return {}
+

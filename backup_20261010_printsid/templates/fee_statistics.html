@@ -1,0 +1,160 @@
+{% extends 'base.html' %}
+
+{% block title %}费用统计 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">💰 客户库存费用统计</h2>
+            {% if total_records %}
+            <p class="card-subtitle">共 {{ total_records }} 条费用明细</p>
+            {% endif %}
+        </div>
+    </div>
+    
+    <!-- 筛选表单 -->
+    <form method="get" class="filter-bar" style="align-items: center;">
+        <div class="form-group" style="flex: 0 0 300px;">
+            <label>👤 选择客户 <small style="color:#888;font-weight:normal;">（可输入名字/编号）</small></label>
+            <select name="customer_id" class="form-control selectable-convertible">
+                <option value="">请选择客户</option>
+                <option value="all" {% if selected_customer == 'all' %}selected{% endif %}>📊 全部客户总计</option>
+                {% for c in customers %}
+                <option value="{{ c.id }}" {% if selected_customer == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+                {% endfor %}
+                {% if selected_customer_input and selected_customer_input != "" and selected_customer_input != 'all' and selected_customer_input != selected_customer %}
+                <!-- 用户手动输入的名字：没有 option，但 input.value 会显示它；
+                     这里放一个空 value 的 option 用于回显（converter 会把 select.value 同步到 input） -->
+                <option value="{{ selected_customer_input }}">{{ selected_customer_input }}</option>
+                {% endif %}
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label>&nbsp;</label>
+            <button type="submit" class="btn btn-primary">
+                <span>🔍</span>
+                <span>计算费用</span>
+            </button>
+        </div>
+    </form>
+    
+    {% if fee_data.fee_details or fee_data.daily_fees %}
+    <div style="background: linear-gradient(135deg, #d1fae5, #a7f3d0); padding: 24px; border-radius: 12px; margin-bottom: 24px; text-align: center;">
+        <div style="font-size: 14px; color: #065f46; margin-bottom: 8px;">
+            {% if selected_customer == 'all' %}全部客户总仓储费{% else %}客户仓储费合计{% endif %}
+        </div>
+        <div class="amount amount-large" style="color: #065f46;">
+            ¥{{ fee_data.total_fee }}
+        </div>
+        <div style="margin-top: 12px; font-size: 13px; color: #047857;">
+            仓储费按天累加（入库到出清为止）
+        </div>
+        {% if selected_customer and selected_customer != 'all' %}
+        <div style="margin-top: 16px;">
+            <a href="{% url 'generate_statement' selected_customer %}" class="btn btn-success" target="_blank">
+                <span>📄</span>
+                <span>生成对账单</span>
+            </a>
+        </div>
+        {% endif %}
+    </div>
+    
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    {% if selected_customer == 'all' %}<th>客户</th>{% endif %}
+                    <th>货品</th>
+                    <th>库区-库房</th>
+                    <th>批次</th>
+                    <th>数量</th>
+                    <th>规格</th>
+                    <th>期间入/出/末</th>
+                    <th>在库区间</th>
+                    <th>天数</th>
+                    <th>计费类型</th>
+                    <th>单价(元)</th>
+                    <th>单日费</th>
+                    <th>区间费</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in fee_data.fee_details %}
+                <tr>
+                    {% if selected_customer == 'all' %}<td><strong>{{ d.customer_name }}</strong></td>{% endif %}
+                    <td>{{ d.product_name }}</td>
+                    <td>{% if d.warehouse_area or d.warehouse_room %}{{ d.warehouse_area }}-{{ d.warehouse_room }}{% else %}-{% endif %}</td>
+                    <td>{% if d.batch %}{{ d.batch }}{% else %}-{% endif %}</td>
+                    <td>
+                        {% if "托盘" in d.fee_type or "托" in d.fee_type %}
+                            {% if d.pallet_count and d.pallet_count > 0 %}{{ d.pallet_count|floatformat:0 }} 托{% else %}{{ d.quantity|floatformat:0 }} 托{% endif %}
+                        {% elif "重量" in d.fee_type and d.weight_kg and d.weight_kg > 0 %}
+                            {{ d.weight_kg|floatformat:0 }} kg{% if d.quantity and d.quantity > 0 %}<small style="color:#9ca3af">（{{ d.quantity|floatformat:0 }} {{ d.unit }}）</small>{% endif %}
+                        {% elif d.pallet_count and d.pallet_count > 0 %}
+                            {{ d.pallet_count|floatformat:0 }} 托
+                        {% elif d.quantity and d.quantity > 0 %}
+                            {{ d.quantity|floatformat:0 }} {{ d.unit }}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td style="font-size:12px;">{{ d.product_spec|default:"-" }}</td>
+                    <td style="font-size:12px;white-space:nowrap;">{{ d.period_qty_str|default:"-" }} <small style="color:#9ca3af;">{{ d.unit|default:"件" }}</small></td>
+                    <td style="font-size:12px;">{{ d.in_date }} ~ {{ d.out_date|default:"在库" }}</td>
+                    <td>{{ d.days }} 天</td>
+                    <td>{{ d.fee_type }}</td>
+                    <td>{{ d.fee_price }}</td>
+                    <td>¥{{ d.unit_rate|default:d.fee|floatformat:2 }}</td>
+                    <td><span class="amount">¥{{ d.fee|floatformat:2 }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 2026-10-09: 已移除按日展示(用户要求), 此页仅保留按货品汇总 -->
+
+    <!-- 分页导航 -->
+    {% if total_pages > 1 %}
+    <div class="pagination">
+        {% if has_prev %}
+        <a href="?page={{ current_page|add:-1 }}&customer_id={{ selected_customer }}">← 上一页</a>
+        {% else %}
+        <span class="disabled">← 上一页</span>
+        {% endif %}
+        
+        {% for p in page_range %}
+            {% if p == '...' %}
+            <span>...</span>
+            {% elif p == current_page %}
+            <span class="current">{{ p }}</span>
+            {% else %}
+            <a href="?page={{ p }}&customer_id={{ selected_customer }}">{{ p }}</a>
+            {% endif %}
+        {% endfor %}
+        
+        {% if has_next %}
+        <a href="?page={{ current_page|add:1 }}&customer_id={{ selected_customer }}">下一页 →</a>
+        {% else %}
+        <span class="disabled">下一页 →</span>
+        {% endif %}
+    </div>
+    
+    <div style="text-align: center; margin-top: 12px; color: var(--gray-500); font-size: 14px;">
+        第 {{ current_page }} / {{ total_pages }} 页，共 {{ total_records }} 条记录
+    </div>
+    {% endif %}
+    {% elif selected_customer %}
+    <div class="empty-state">
+        <div class="icon">💰</div>
+        <p>{% if selected_customer == 'all' %}所有客户均{% else %}该客户{% endif %}在当前期间内无仓储费</p>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <div class="icon">📊</div>
+        <p>请先选择客户或"全部客户总计"，点击"计算费用"查看统计结果</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

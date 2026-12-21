@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+
+{% block title %}货品管理 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">📦 货品管理</h2>
+            <p class="card-subtitle">共 {{ total_records }} 种货品</p>
+        </div>
+    </div>
+    
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>货品名称</th>
+                    <th>规格</th>
+                    <th>单位</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in products %}
+                <tr>
+                    <td>{{ p.id }}</td>
+                    <td><strong>{{ p.name }}</strong></td>
+                    <td>{{ p.spec|default:"-" }}</td>
+                    <td>{{ p.unit|default:"-" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="4">
+                        <div class="empty-state">
+                            <div class="icon">📦</div>
+                            <p>暂无货品数据</p>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+    {% if total_pages > 1 %}
+    <div class="pagination">
+        {% if current_page > 1 %}
+        <a href="?page={{ current_page|add:'-1' }}" class="btn btn-sm">上一页</a>
+        {% endif %}
+        <span>第 {{ current_page }} / {{ total_pages }} 页</span>
+        {% if current_page < total_pages %}
+        <a href="?page={{ current_page|add:'1' }}" class="btn btn-sm">下一页</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

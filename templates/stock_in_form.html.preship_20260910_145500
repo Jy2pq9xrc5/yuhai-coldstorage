@@ -1,0 +1,403 @@
+{% extends 'base.html' %}
+
+{% block title %}新建入库单 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">📥 新建入库单</h2>
+    </div>
+    
+    <form method="post" id="stockInForm">
+        {% csrf_token %}
+        
+        <!-- 计费设置移到最前面，让用户先选择计费方式和单价 -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title" style="color: #e67e22;">💰 计费设置</h3>
+            </div>
+            <div class="cascade-group">
+                <div class="form-group">
+                    <label>计费方式 *</label>
+                    <select name="fee_type" class="form-control selectable-convertible" id="feeTypeSelect">
+                        <option value="">请选择计费方式</option>
+                        <option value="按重量（元/千克/天）">按重量（元/千克/天）</option>
+                        <option value="按托盘（元/托盘/天）">按托盘（元/托盘/天）</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label id="feePriceLabel">单价（元）</label>
+                    <div style="display:flex; gap:8px; align-items:center;">
+                        <select name="fee_price" class="form-control selectable-convertible" id="feePriceSelect" style="flex:1;">
+                            <option value="">请先选择计费方式</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div id="feeHint" style="color: #666; font-size: 14px; margin-top: 5px;">
+                请先选择计费方式，再选择对应单价
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label>客户 *</label>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <input type="text" name="customer_name_manual" class="form-control" id="customerNameManual" 
+                       placeholder="直接输入客户名称（可手动输入）" style="flex: 1; min-width: 200px;">
+                <select name="customer_id" class="form-control" id="customerSelect" style="flex: 1; min-width: 200px;">
+                    <option value="">-- 或从列表选择 --</option>
+                    {% for c in customers %}
+                    <option value="{{ c.id }}" data-name="{{ c.name }}">{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label>货品名称 *</label>
+            <input type="text" name="product_name" class="form-control" list="productList" required placeholder="输入或选择货品">
+            <datalist id="productList">
+                {% for p in products %}
+                <option value="{{ p.name }}">
+                {% endfor %}
+            </datalist>
+        </div>
+        
+        <div class="form-group" id="unitGroup">
+            <label>单位 *</label>
+            <select name="product_unit" class="form-control selectable-convertible" required>
+                <option value="箱">箱</option>
+                <option value="件">件</option>
+                <option value="袋">袋</option>
+                <option value="包">包</option>
+                <option value="桶">桶</option>
+            </select>
+        </div>
+        
+        <!-- 按重量计费时显示：每件重量 -->
+        <div class="form-group" id="weightGroup" style="display:none;">
+            <label>每件重量（kg） *</label>
+            <input type="number" name="weight" class="form-control" min="0" step="0.01" id="weightInput" placeholder="每件重量（kg）">
+        </div>
+        
+        <!-- 按托盘计费时显示：托盘数量 -->
+        <div class="form-group" id="palletGroup" style="display:none;">
+            <label>托盘数量 *</label>
+            <input type="number" name="pallet_count" class="form-control" min="0" step="1" id="palletInput" placeholder="输入托盘数量">
+        </div>
+        
+        <div class="form-group" id="quantityGroup">
+            <label>数量（箱/件） *</label>
+            <input type="number" name="quantity" class="form-control" required min="0" step="1" id="quantityInput" placeholder="输入数量（箱/件）">
+        </div>
+        
+        <div class="form-group" id="inDateGroup">
+            <label>入库日期 <span class="required">*</span></label>
+            <input type="date" name="in_date" value="{{ today }}" required class="form-control">
+        </div>
+        
+        <div class="form-group" id="batchGroup">
+            <label>批次号（自动生成）</label>
+            <input type="text" name="batch" class="form-control" id="batchNo" readonly 
+                   style="background: #f5f5f5; cursor: not-allowed;">
+            <small style="color: #666;">格式：年月日+小时分钟（如：202604071830）</small>
+        </div>
+        
+        <div class="form-group" id="areaGroup">
+            <label>库区 *</label>
+            <select name="warehouse_area" class="form-control" required id="areaSelect">
+                <option value="">请选择库区</option>
+                {% for area in areas %}
+                <option value="{{ area }}">{{ area }}库区</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="form-group" id="roomGroup">
+            <label>库房 *</label>
+            <select name="warehouse_room" class="form-control" required id="roomSelect">
+                <option value="">请先选择库区</option>
+            </select>
+        </div>
+        
+        <div class="form-group" id="productionDateGroup">
+            <label>生产日期</label>
+            <input type="date" name="production_date" class="form-control">
+        </div>
+        
+        <div class="form-group" id="expiryDateGroup">
+            <label>到期日</label>
+            <input type="date" name="expiry_date" class="form-control">
+        </div>
+        
+        <div class="form-group" id="specGroup">
+            <label>规格</label>
+            <input type="text" name="product_spec" class="form-control" placeholder="如：500g/袋">
+        </div>
+        
+        <div class="form-group" id="remarkGroup">
+            <label>备注</label>
+            <textarea name="remark" class="form-control" rows="3"></textarea>
+        </div>
+        
+        <button type="submit" class="btn btn-success">✅ 提交入库</button>
+        <a href="{% url 'stock_in_list' %}" class="btn btn-primary" style="margin-left: 10px;">返回列表</a>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 自动生成批次号（格式：年月日+小时分钟，如 202604071830）
+function generateBatchNo() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const hour = String(now.getHours()).padStart(2, '0');
+    const minute = String(now.getMinutes()).padStart(2, '0');
+    return `${year}${month}${day}${hour}${minute}`;
+}
+
+// 页面加载时自动生成批次号
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('batchNo').value = generateBatchNo();
+});
+
+// 库房级联加载
+document.getElementById('areaSelect').addEventListener('change', function() {
+    const area = this.value;
+    const roomSelect = document.getElementById('roomSelect');
+    if (!area) {
+        roomSelect.innerHTML = '<option value="">请先选择库区</option>';
+        return;
+    }
+    // 内嵌 库区->库房 映射，纯前端填充，无需调用后端 API
+    // 规避微信/iOS ITP 拦截 cookie 时 session 丢失、API 返回登录错误导致下拉无选项的问题
+    const WAREHOUSE_ROOMS = {
+        'A': ['A1','A2','A3','A4','A5','A6','A7','A8','A9'],
+        'B': ['B1','B2','B3','B4','B5','B6','B7','B8'],
+        'C': ['C1','C2','C3','C4','C5','C6'],
+        'D': ['D1']
+    };
+    const rooms = WAREHOUSE_ROOMS[area] || [];
+    roomSelect.innerHTML = '<option value="">请选择库房</option>';
+    rooms.forEach(room => {
+        roomSelect.innerHTML += `<option value="${room}">${room}</option>`;
+    });
+});
+
+// 单位选择 → 规格自动填充（按重量计费时）
+function updateProductSpec() {
+    const unitSelect = document.querySelector('select[name="product_unit"]');
+    const specInput = document.querySelector('input[name="product_spec"]');
+    const feeTypeSelect = document.getElementById('feeTypeSelect');
+    const weightInput = document.getElementById('weightInput');
+    
+    const unit = unitSelect ? unitSelect.value : '';
+    const feeType = feeTypeSelect ? feeTypeSelect.value : '';
+    const weight = weightInput ? weightInput.value : '';
+    
+    // 仅在按重量计费时自动填充规格
+    if (feeType === '按重量（元/千克/天）' && unit && weight) {
+        const unitText = {'箱': '箱', '件': '件', '袋': '袋', '包': '包', '桶': '桶'}[unit] || unit;
+        specInput.value = `每${unitText}${weight}kg`;
+    }
+}
+
+// 单位选择事件
+document.querySelector('select[name="product_unit"]').addEventListener('change', function() {
+    updateProductSpec();
+});
+
+// 每件重量输入事件
+document.getElementById('weightInput').addEventListener('input', function() {
+    updateProductSpec();
+});
+
+// 计费方式级联 → 价格下拉 + 数量标签 + 托盘/重量输入
+document.getElementById('feeTypeSelect').addEventListener('change', function() {
+    const feeType = this.value;
+    const priceSelect = document.getElementById('feePriceSelect');
+    const priceLabel = document.getElementById('feePriceLabel');
+    const hint = document.getElementById('feeHint');
+    const quantityInput = document.getElementById('quantityInput');
+    const palletGroup = document.getElementById('palletGroup');
+    const weightGroup = document.getElementById('weightGroup');
+    const weightInput = document.getElementById('weightInput');
+    
+    // 获取各分组元素
+    const unitGroup = document.getElementById('unitGroup');
+    const quantityGroup = document.getElementById('quantityGroup');
+    const batchGroup = document.getElementById('batchGroup');
+    const areaGroup = document.getElementById('areaGroup');
+    const roomGroup = document.getElementById('roomGroup');
+    const productionDateGroup = document.getElementById('productionDateGroup');
+    const expiryDateGroup = document.getElementById('expiryDateGroup');
+    const specGroup = document.getElementById('specGroup');
+    const remarkGroup = document.getElementById('remarkGroup');
+    
+    priceSelect.innerHTML = '';
+    
+    if (feeType === '按重量（元/千克/天）') {
+        priceLabel.textContent = '单价（元/千克/天）';
+        hint.textContent = '按重量计费：每千克每天收费，范围 0.0010 ~ 0.0030 元';
+        quantityInput.placeholder = '输入数量（箱/件）';
+        // 显示重量相关，隐藏托盘相关
+        weightGroup.style.display = '';
+        weightInput.setAttribute('required', 'required');
+        palletGroup.style.display = 'none';
+        if(document.getElementById('palletInput')) document.getElementById('palletInput').removeAttribute('required');
+        // 显示按重量计费需要的字段
+        if(unitGroup) unitGroup.style.display = '';
+        if(quantityGroup) {
+            quantityGroup.style.display = '';
+            document.getElementById('quantityInput').setAttribute('required', 'required');
+        }
+        if(batchGroup) batchGroup.style.display = '';
+        if(areaGroup) areaGroup.style.display = '';
+        if(roomGroup) roomGroup.style.display = '';
+        if(productionDateGroup) productionDateGroup.style.display = '';
+        if(expiryDateGroup) expiryDateGroup.style.display = '';
+        if(specGroup) specGroup.style.display = '';
+        if(remarkGroup) remarkGroup.style.display = '';
+        // 生成 0.0010 ~ 0.0030，步长 0.0001，精确到4位小数
+        for (let p = 0.0010; p <= 0.0030; p += 0.0001) {
+            const val = p.toFixed(4);
+            priceSelect.innerHTML += `<option value="${val}">${val} 元/千克/天</option>`;
+        }
+    } else if (feeType === '按托盘（元/托盘/天）') {
+        priceLabel.textContent = '单价（元/托盘/天）';
+        hint.textContent = '按托盘计费：每个托盘每天收费，范围 1 ~ 3 元';
+        quantityInput.placeholder = '输入数量（箱/件）';
+        // 显示托盘相关，隐藏重量相关
+        weightGroup.style.display = 'none';
+        weightInput.removeAttribute('required');
+        palletGroup.style.display = '';
+        document.getElementById('palletInput').setAttribute('required', 'required');
+        // 隐藏按托盘计费不需要的字段
+        if(unitGroup) unitGroup.style.display = 'none';
+        if(quantityGroup) {
+            quantityGroup.style.display = 'none';
+            document.getElementById('quantityInput').removeAttribute('required');
+        }
+        if(productionDateGroup) productionDateGroup.style.display = 'none';
+        if(expiryDateGroup) expiryDateGroup.style.display = 'none';
+        if(specGroup) specGroup.style.display = 'none';
+        // 保留批次号、库区、库房、备注（这些是必填的）
+        if(batchGroup) batchGroup.style.display = '';
+        if(areaGroup) areaGroup.style.display = '';
+        if(roomGroup) roomGroup.style.display = '';
+        if(remarkGroup) remarkGroup.style.display = '';
+        // 生成 1.0 ~ 3.0，步长 0.1
+        for (let p = 1.0; p <= 3.0; p += 0.1) {
+            const val = p.toFixed(1);
+            priceSelect.innerHTML += `<option value="${val}">${val} 元/托盘/天</option>`;
+        }
+    } else {
+        priceLabel.textContent = '单价（元）';
+        hint.textContent = '请先选择计费方式，再选择对应单价';
+        quantityInput.placeholder = '输入数量（箱/件）';
+        weightGroup.style.display = 'none';
+        weightInput.removeAttribute('required');
+        palletGroup.style.display = 'none';
+        if(document.getElementById('palletInput')) document.getElementById('palletInput').removeAttribute('required');
+        // 显示所有字段
+        if(unitGroup) unitGroup.style.display = '';
+        if(quantityGroup) {
+            quantityGroup.style.display = '';
+            document.getElementById('quantityInput').setAttribute('required', 'required');
+        }
+        if(batchGroup) batchGroup.style.display = '';
+        if(areaGroup) areaGroup.style.display = '';
+        if(roomGroup) roomGroup.style.display = '';
+        if(productionDateGroup) productionDateGroup.style.display = '';
+        if(expiryDateGroup) expiryDateGroup.style.display = '';
+        if(specGroup) specGroup.style.display = '';
+        if(remarkGroup) remarkGroup.style.display = '';
+        priceSelect.innerHTML = '<option value="">请先选择计费方式</option>';
+    }
+});
+
+// 客户输入/选择互斥
+document.getElementById('customerNameManual').addEventListener('input', function() {
+    const select = document.getElementById('customerSelect');
+    if (this.value.trim()) {
+        select.value = '';
+    }
+});
+
+document.getElementById('customerSelect').addEventListener('change', function() {
+    const input = document.getElementById('customerNameManual');
+    if (this.value) {
+        input.value = '';
+    }
+});
+
+// 表单提交
+document.getElementById('stockInForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const form = this;
+    const formData = new FormData(form);
+    
+    // 确定客户名称
+    const manualName = document.getElementById('customerNameManual').value.trim();
+    const customerSelect = document.getElementById('customerSelect');
+    
+    let customerName = '';
+    if (manualName) {
+        customerName = manualName;
+        // 尝试从下拉列表匹配已有客户，自动设置正确的 customer_id
+        let matched = false;
+        for (let opt of customerSelect.options) {
+            if (opt.dataset.name && opt.dataset.name === manualName) {
+                formData.set('customer_id', opt.value);
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            // 模糊匹配：前两个字相同视为同一客户
+            for (let opt of customerSelect.options) {
+                if (opt.dataset.name && opt.dataset.name.substring(0, 2) === manualName.substring(0, 2)) {
+                    formData.set('customer_id', opt.value);
+                    matched = true;
+                    break;
+                }
+            }
+        }
+        if (!matched) {
+            formData.set('customer_id', '0');
+        }
+    } else if (customerSelect.value) {
+        customerName = customerSelect.options[customerSelect.selectedIndex].dataset.name;
+    }
+    
+    formData.set('customer_name', customerName);
+    
+    if (!customerName) {
+        alert('请输入或选择客户名称');
+        return;
+    }
+    
+    fetch(form.action || '/stock-in/add/', {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            alert('✅ 入库单创建成功！单号：RK' + String(data.id).padStart(4, '0'));
+            window.location.href = '/stock-in/';
+        } else {
+            alert('❌ 提交失败：' + (data.message || '未知错误'));
+        }
+    })
+    .catch(err => {
+        alert('❌ 网络错误，请重试');
+        console.error(err);
+    });
+});
+</script>
+{% endblock %}

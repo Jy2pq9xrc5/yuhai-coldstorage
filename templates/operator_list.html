@@ -1,0 +1,235 @@
+{% extends 'base.html' %}
+
+{% block title %}操作员管理 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<style>
+/* 手机端适配 */
+@media (max-width: 768px) {
+    .operator-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .operator-card {
+        background: #f8f9fa;
+        border-radius: 8px;
+        padding: 12px;
+        border: 1px solid #e0e0e0;
+    }
+    .operator-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #e0e0e0;
+    }
+    .operator-card-name {
+        font-weight: bold;
+        font-size: 16px;
+    }
+    .operator-card-role {
+        font-size: 12px;
+        padding: 3px 10px;
+        border-radius: 4px;
+    }
+    .operator-card-info {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 10px;
+        font-size: 13px;
+    }
+    .operator-card-info div {
+        display: flex;
+        flex-direction: column;
+    }
+    .operator-card-info label {
+        font-size: 11px;
+        color: #999;
+    }
+    .operator-card-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+    .operator-card-actions .btn {
+        padding: 8px;
+        font-size: 14px;
+        text-align: center;
+    }
+    .operator-table {
+        display: none !important;
+    }
+    .permission-card {
+        background: #f8f9fa;
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 10px;
+    }
+    .permission-card h4 {
+        margin: 0 0 8px 0;
+        font-size: 14px;
+    }
+    .permission-card p {
+        margin: 0;
+        font-size: 13px;
+        color: #666;
+        line-height: 1.5;
+    }
+}
+
+/* 桌面端 */
+@media (min-width: 769px) {
+    .operator-list {
+        display: none !important;
+    }
+    .operator-table {
+        display: block !important;
+    }
+    .operator-actions {
+        display: flex;
+        gap: 5px;
+    }
+    .permission-mobile {
+        display: none !important;
+    }
+}
+</style>
+
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">👤 操作员管理</h2>
+        <a href="{% url 'operator_add' %}" class="btn btn-success" style="margin-top: 10px;">➕ 添加操作员</a>
+    </div>
+    
+    <!-- 手机端卡片列表 -->
+    <div class="operator-list">
+        {% for o in operators %}
+        <div class="operator-card">
+            <div class="operator-card-header">
+                <div class="operator-card-name">{{ o.name }}</div>
+                <div class="operator-card-role" style="
+                    {% if o.role == 'admin' %}background: #ffebee; color: #c62828;
+                    {% else %}background: #e3f2fd; color: #1565c0;{% endif %}
+                ">
+                    {% if o.role == 'admin' %}管理员{% else %}库管员{% endif %}
+                </div>
+            </div>
+            <div class="operator-card-info">
+                <div>
+                    <label>用户名</label>
+                    <span>{{ o.username }}</span>
+                </div>
+                <div>
+                    <label>编号</label>
+                    <span>{{ o.id }}</span>
+                </div>
+                <div style="grid-column: span 2;">
+                    <label>创建日期</label>
+                    <span>{{ o.created_at|slice:":10" }}</span>
+                </div>
+            </div>
+            <div class="operator-card-actions">
+                <a href="{% url 'operator_edit' o.id %}" class="btn btn-primary">编辑</a>
+                <button onclick="deleteOperator({{ o.id }})" class="btn" style="background: #e74c3c;">删除</button>
+            </div>
+        </div>
+        {% empty %}
+        <div style="text-align: center; color: #999; padding: 30px;">
+            暂无操作员数据
+        </div>
+        {% endfor %}
+    </div>
+    
+    <!-- 桌面端表格 -->
+    <div class="operator-table">
+        <div class="table-wrapper">
+<table>
+            <tr>
+                <th>编号</th>
+                <th>用户名</th>
+                <th>姓名</th>
+                <th>角色</th>
+                <th>创建日期</th>
+                <th>操作</th>
+            </tr>
+            {% for o in operators %}
+            <tr>
+                <td>{{ o.id }}</td>
+                <td><strong>{{ o.username }}</strong></td>
+                <td>{{ o.name }}</td>
+                <td>
+                    {% if o.role == 'admin' %}
+                        <span style="color: #e74c3c; font-weight: bold;">管理员</span>
+                    {% else %}
+                        <span style="color: #3498db;">库管员</span>
+                    {% endif %}
+                </td>
+                <td>{{ o.created_at|slice:":10" }}</td>
+                <td>
+                    <div class="operator-actions">
+                        <a href="{% url 'operator_edit' o.id %}" class="btn btn-primary btn-sm">编辑</a>
+                        <button onclick="deleteOperator({{ o.id }})" class="btn btn-danger btn-sm">删除</button>
+                    </div>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" style="text-align: center; color: #999;">暂无操作员数据</td></tr>
+            {% endfor %}
+        </table>
+        </div>
+    </div>
+</div>
+
+<!-- 权限说明 -->
+<div class="card" style="margin-top: 20px;">
+    <div class="card-header">
+        <h3 class="card-title">📋 权限说明</h3>
+    </div>
+    
+    <!-- 手机端卡片 -->
+    <div class="permission-mobile">
+        <div class="permission-card">
+            <h4 style="color: #e74c3c;">🔴 管理员</h4>
+            <p>客户管理、入库、出库、库存查询、费用统计、操作员管理、系统设置</p>
+        </div>
+        <div class="permission-card">
+            <h4 style="color: #3498db;">🔵 库管员</h4>
+            <p>入库、出库、库存查询</p>
+        </div>
+    </div>
+    
+    <!-- 桌面端表格 -->
+    <table class="operator-table">
+        <tr>
+            <th>角色</th>
+            <th>权限范围</th>
+        </tr>
+        <tr>
+            <td style="color: #e74c3c; font-weight: bold;">管理员</td>
+            <td>客户管理、入库、出库、库存查询、费用统计、操作员管理、系统设置</td>
+        </tr>
+        <tr>
+            <td style="color: #3498db; font-weight: bold;">库管员</td>
+            <td>入库、出库、库存查询</td>
+        </tr>
+    </table>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function deleteOperator(id) {
+    if (confirm('确定要删除此操作员吗？')) {
+        fetch(`/operators/${id}/delete/`, { 
+            method: 'POST', 
+            headers: { 'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || '' }
+        })
+        .then(res => res.json())
+        .then(data => { if (data.status === 'success') location.reload(); });
+    }
+}
+</script>
+{% endblock %}

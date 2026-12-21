@@ -1,0 +1,2105 @@
+from django.shortcuts import render
+from django.http import JsonResponse, HttpResponse, HttpResponseRedirect
+from django.views.decorators.csrf import csrf_exempt
+from functools import wraps
+import json
+from datetime import datetime
+
+def login_required_json(view_func):
+    """登录验证装饰器 - 返回JSON错误"""
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.session.get('operator_id'):
+            return JsonResponse({'status': 'error', 'message': '请先登录', 'redirect': '/login/'})
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+def login_required(view_func):
+    """登录验证装饰器 - 重定向到登录页"""
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.session.get('operator_id'):
+            return HttpResponseRedirect('/')
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+def customer_login_required(view_func):
+    """客户登录验证装饰器"""
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.session.get('portal_customer_id'):
+            return HttpResponseRedirect('/')
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+from .storage import (
+
+    get_customers, get_customer_by_id, save_customer, update_customer, delete_customer,
+
+    get_products, save_product,
+
+    get_stock_in_records, save_stock_in,
+
+    get_stock_out_records, save_stock_out,
+
+    get_inventory,
+
+    get_fee_rules, save_fee_rule,
+
+    get_warehouse_areas, get_warehouse_rooms,
+
+    FEE_TYPES, FEE_PERIODS,
+
+    init_data,
+
+    calculate_storage_fee, generate_statement,
+
+    get_operators, get_operator_by_id, save_operator, update_operator, delete_operator, verify_operator,
+
+    save_json_file,
+
+)
+
+from .system_manager import log_operation
+
+
+
+
+
+@login_required
+
+def index(request):
+
+    """首页 - 仪表盘"""
+
+    init_data()
+
+    customers = get_customers()
+
+    inventory = get_inventory()
+
+    stock_in = get_stock_in_records()
+
+    stock_out = get_stock_out_records()
+
+    
+
+    context = {
+
+        'customer_count': len(customers),
+
+        'inventory_count': len(inventory),
+
+        'stock_in_count': len(stock_in),
+
+        'stock_out_count': len(stock_out),
+
+    }
+
+    return render(request, 'index.html', context)
+
+
+
+
+
+# ==================== 客户管理 ====================
+
+@login_required
+
+def customer_list(request):
+
+    """客户列表"""
+
+    customers = get_customers()
+
+    return render(request, 'customer_list.html', {'customers': customers})
+
+
+
+
+
+@csrf_exempt
+
+@login_required
+
+def customer_add(request):
+
+    """添加客户"""
+
+    if request.method == 'POST':
+
+        # 清理输入，防止XSS
+
+        name = str(request.POST.get('name', ''))[:30].replace('<', '&lt;').replace('>', '&gt;').strip()
+
+        if not name:
+
+            return JsonResponse({'status': 'error', 'message': '客户姓名不能为空'})
+
+        
+
+        data = {
+
+            'name': name,
+
+            'phone': str(request.POST.get('phone', ''))[:20],
+
+            'address': str(request.POST.get('address', ''))[:100].replace('<', '&lt;'),
+
+            'remark': str(request.POST.get('remark', ''))[:200].replace('<', '&lt;'),
+
+            'fee_rule_id': request.POST.get('fee_rule_id', ''),
+
+            'login_account': str(request.POST.get('login_account', ''))[:30],
+
+            'login_password': str(request.POST.get('login_password', ''))[:30],
+
+        }
+
+        customer = save_customer(data)
+
+        return JsonResponse({'status': 'success', 'id': customer['id']})
+
+    
+
+    fee_rules = get_fee_rules()
+
+    return render(request, 'customer_form.html', {'fee_rules': fee_rules})
+
+
+
+
+
+@csrf_exempt
+
+@login_required
+
+def customer_edit(request, customer_id):
+    """编辑客户 - 带完整异常处理"""
+    customer = get_customer_by_id(customer_id)
+    if not customer:
+        return HttpResponse('客户不存在', status=404)
+    
+    if request.method == 'POST':
+        try:
+            data = {
+                'name': request.POST.get('name', ''),
+                'phone': request.POST.get('phone', ''),
+                'address': request.POST.get('address', ''),
+                'remark': request.POST.get('remark', ''),
+                'fee_rule_id': request.POST.get('fee_rule_id', ''),
+                'login_account': request.POST.get('login_account', ''),
+                'login_password': request.POST.get('login_password', ''),
+            }
+            update_customer(customer_id, data)
+            return JsonResponse({'status': 'success'})
+        except Exception as e:
+            print(f"编辑客户错误: {e}")
+            return JsonResponse({'status': 'error', 'message': f'保存失败: {str(e)}'})
+    
+    fee_rules = get_fee_rules()
+    return render(request, 'customer_form.html', {'customer': customer, 'fee_rules': fee_rules})
+
+
+
+
+
+@csrf_exempt
+
+def customer_delete(request, customer_id):
+    """删除客户及相关数据"""
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': '仅支持POST请求'}, status=405)
+    
+    try:
+        cid = int(customer_id)
+        
+        # 删除客户
+        delete_customer(customer_id)
+        
+        # 删除该客户的库存
+        inventory = get_inventory()
+        inventory = [item for item in inventory if item.get('customer_id') != cid]
+        save_json_file('inventory.json', inventory)
+        
+        # 删除该客户的入库记录
+        stock_in = get_stock_in_records()
+        stock_in = [r for r in stock_in if r.get('customer_id') != cid]
+        save_json_file('stock_in.json', stock_in)
+        
+        # 删除该客户的出库记录
+        stock_out = get_stock_out_records()
+        stock_out = [r for r in stock_out if r.get('customer_id') != cid]
+        save_json_file('stock_out.json', stock_out)
+        
+        return JsonResponse({'status': 'success'})
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+
+
+
+
+
+# ==================== 入库管理 ====================
+
+@login_required
+
+def stock_in_list(request):
+    """入库记录列表 - 支持日期筛选和分页"""
+    from datetime import datetime, timedelta
+    
+    records = get_stock_in_records()
+    
+    # 获取筛选参数
+    start_date = request.GET.get('start_date', '')
+    end_date = request.GET.get('end_date', '')
+    page = int(request.GET.get('page', 1))
+    per_page = 20
+    
+    # 如果没有日期筛选，默认显示最近7天
+    if not start_date and not end_date:
+        end_date = datetime.now().strftime('%Y-%m-%d')
+        start_date = (datetime.now() - timedelta(days=7)).strftime('%Y-%m-%d')
+    
+    # 按日期筛选
+    if start_date or end_date:
+        filtered_records = []
+        for r in records:
+            record_date = r.get('created_at', '')[:10]
+            if start_date and record_date < start_date:
+                continue
+            if end_date and record_date > end_date:
+                continue
+            filtered_records.append(r)
+        records = filtered_records
+    
+    # 按时间倒序排序
+    records.sort(key=lambda x: x.get('created_at', ''), reverse=True)
+    
+    # 分页
+    total_records = len(records)
+    total_pages = (total_records + per_page - 1) // per_page
+    page = max(1, min(page, total_pages)) if total_pages > 0 else 1
+    
+    start_idx = (page - 1) * per_page
+    end_idx = start_idx + per_page
+    paginated_records = records[start_idx:end_idx]
+    
+    # 分页导航
+    page_range = []
+    if total_pages <= 10:
+        page_range = list(range(1, total_pages + 1))
+    else:
+        if page <= 5:
+            page_range = list(range(1, 8)) + ['...', total_pages]
+        elif page >= total_pages - 4:
+            page_range = [1, '...'] + list(range(total_pages - 6, total_pages + 1))
+        else:
+            page_range = [1, '...'] + list(range(page - 2, page + 3)) + ['...', total_pages]
+    
+    context = {
+        'records': paginated_records,
+        'total_records': total_records,
+        'total_pages': total_pages,
+        'current_page': page,
+        'page_range': page_range,
+        'has_prev': page > 1,
+        'has_next': page < total_pages,
+        'start_date': start_date,
+        'end_date': end_date,
+    }
+    
+    return render(request, 'stock_in_list.html', context)
+
+
+
+
+
+@csrf_exempt
+
+@login_required
+
+def stock_in_add(request):
+
+    """新建入库单"""
+
+    if request.method == 'POST':
+
+        # 验证数量必须为正数
+
+        try:
+
+            quantity = float(request.POST.get('quantity', 0))
+
+            if quantity <= 0:
+
+                return JsonResponse({'status': 'error', 'message': '数量必须大于0'})
+
+        except ValueError:
+
+            return JsonResponse({'status': 'error', 'message': '数量格式错误'})
+
+        
+
+        # 清理输入
+
+        product_name = str(request.POST.get('product_name', ''))[:50].replace('<', '&lt;').replace('>', '&gt;')
+
+        
+
+        data = {
+
+            'customer_id': int(request.POST.get('customer_id', 0)),
+
+            'customer_name': str(request.POST.get('customer_name', ''))[:50].replace('<', '&lt;').replace('>', '&gt;'),
+
+            'product_name': product_name,
+
+            'product_spec': str(request.POST.get('product_spec', ''))[:30],
+
+            'product_unit': str(request.POST.get('product_unit', ''))[:10],
+
+            'warehouse_area': str(request.POST.get('warehouse_area', ''))[:5],
+
+            'warehouse_room': str(request.POST.get('warehouse_room', ''))[:5],
+
+            'batch': str(request.POST.get('batch', ''))[:20],
+
+            'production_date': request.POST.get('production_date', ''),
+
+            'expiry_date': request.POST.get('expiry_date', ''),
+
+            'quantity': quantity,
+
+            'weight': request.POST.get('weight', ''),
+
+            'pallet_count': request.POST.get('pallet_count', ''),
+
+            'fee_type': request.POST.get('fee_type', ''),
+
+            'fee_price': request.POST.get('fee_price', ''),
+
+            'remark': str(request.POST.get('remark', ''))[:200],
+
+        }
+
+        record = save_stock_in(data)
+
+        return JsonResponse({'status': 'success', 'id': record['id']})
+
+    
+
+    customers = get_customers()
+
+    products = get_products()
+
+    areas = get_warehouse_areas()
+
+    
+
+    return render(request, 'stock_in_form.html', {
+
+        'customers': customers,
+
+        'products': products,
+
+        'areas': areas,
+
+        'fee_types': FEE_TYPES,
+
+    })
+
+
+
+
+
+# ==================== 出库管理 ====================
+
+@login_required
+
+def stock_out_list(request):
+    """出库记录列表 - 支持日期筛选和分页"""
+    from datetime import datetime, timedelta
+    
+    records = get_stock_out_records()
+    
+    # 获取筛选参数
+    start_date = request.GET.get('start_date', '')
+    end_date = request.GET.get('end_date', '')
+    page = int(request.GET.get('page', 1))
+    per_page = 20
+    
+    # 如果没有日期筛选，默认显示最近7天
+    if not start_date and not end_date:
+        end_date = datetime.now().strftime('%Y-%m-%d')
+        start_date = (datetime.now() - timedelta(days=7)).strftime('%Y-%m-%d')
+    
+    # 按日期筛选
+    if start_date or end_date:
+        filtered_records = []
+        for r in records:
+            record_date = r.get('created_at', '')[:10]
+            if start_date and record_date < start_date:
+                continue
+            if end_date and record_date > end_date:
+                continue
+            filtered_records.append(r)
+        records = filtered_records
+    
+    # 按时间倒序排序
+    records.sort(key=lambda x: x.get('created_at', ''), reverse=True)
+    
+    # 分页
+    total_records = len(records)
+    total_pages = (total_records + per_page - 1) // per_page
+    page = max(1, min(page, total_pages)) if total_pages > 0 else 1
+    
+    start_idx = (page - 1) * per_page
+    end_idx = start_idx + per_page
+    paginated_records = records[start_idx:end_idx]
+    
+    # 分页导航
+    page_range = []
+    if total_pages <= 10:
+        page_range = list(range(1, total_pages + 1))
+    else:
+        if page <= 5:
+            page_range = list(range(1, 8)) + ['...', total_pages]
+        elif page >= total_pages - 4:
+            page_range = [1, '...'] + list(range(total_pages - 6, total_pages + 1))
+        else:
+            page_range = [1, '...'] + list(range(page - 2, page + 3)) + ['...', total_pages]
+    
+    context = {
+        'records': paginated_records,
+        'total_records': total_records,
+        'total_pages': total_pages,
+        'current_page': page,
+        'page_range': page_range,
+        'has_prev': page > 1,
+        'has_next': page < total_pages,
+        'start_date': start_date,
+        'end_date': end_date,
+    }
+    
+    return render(request, 'stock_out_list.html', context)
+
+
+
+
+
+@csrf_exempt
+
+@login_required
+
+def stock_out_add(request):
+
+    """新建出库单"""
+
+    if request.method == 'POST':
+
+        # 验证数量必须为正数
+
+        try:
+
+            quantity = float(request.POST.get('quantity', 0))
+
+            if quantity <= 0:
+
+                return JsonResponse({'status': 'error', 'message': '数量必须大于0'})
+
+        except ValueError:
+
+            return JsonResponse({'status': 'error', 'message': '数量格式错误'})
+
+        
+
+        data = {
+
+            'customer_id': int(request.POST.get('customer_id', 0)),
+
+            'customer_name': str(request.POST.get('customer_name', ''))[:50].replace('<', '&lt;'),
+
+            'product_name': str(request.POST.get('product_name', ''))[:50].replace('<', '&lt;'),
+
+            'product_spec': request.POST.get('product_spec', ''),
+
+            'product_unit': request.POST.get('product_unit', ''),
+
+            'warehouse_area': request.POST.get('warehouse_area', ''),
+
+            'warehouse_room': request.POST.get('warehouse_room', ''),
+
+            'batch': request.POST.get('batch', ''),
+
+            'quantity': quantity,
+
+            'remark': str(request.POST.get('remark', ''))[:200],
+
+        }
+
+        record = save_stock_out(data)
+
+        return JsonResponse({'status': 'success', 'id': record['id']})
+
+    
+
+    customers = get_customers()
+
+    inventory = get_inventory()
+
+    areas = get_warehouse_areas()
+
+    
+
+    return render(request, 'stock_out_form.html', {
+        'customers': customers,
+        'inventory': inventory,
+        'areas': areas,
+        'inventory_json': __import__('json').dumps(inventory, ensure_ascii=False),
+    })
+
+
+
+
+
+# ==================== 库存管理 ====================
+
+@login_required
+
+def inventory_list(request):
+    """库存查询 - 支持日期筛选和分页"""
+    from datetime import datetime, timedelta
+    
+    inventory = get_inventory()
+    customers = get_customers()
+    areas = get_warehouse_areas()
+    
+    # 获取筛选参数
+    customer_id = request.GET.get('customer_id')
+    area = request.GET.get('area')
+    room = request.GET.get('room')
+    product_name = request.GET.get('product_name')
+    start_date = request.GET.get('start_date', '')
+    end_date = request.GET.get('end_date', '')
+    page = int(request.GET.get('page', 1))
+    per_page = 20
+    
+    # 如果没有日期筛选，默认显示最近7天入库的库存
+    if not start_date and not end_date:
+        end_date = datetime.now().strftime('%Y-%m-%d')
+        start_date = (datetime.now() - timedelta(days=7)).strftime('%Y-%m-%d')
+    
+    # 原有筛选条件
+    if customer_id:
+        inventory = [i for i in inventory if str(i.get('customer_id')) == customer_id]
+    if area:
+        inventory = [i for i in inventory if i.get('warehouse_area') == area]
+    if room:
+        inventory = [i for i in inventory if i.get('warehouse_room') == room]
+    if product_name:
+        inventory = [i for i in inventory if product_name in i.get('product_name', '')]
+    
+    # 按入库日期筛选
+    if start_date or end_date:
+        filtered_inventory = []
+        for i in inventory:
+            in_date = i.get('in_date', i.get('created_at', ''))[:10]
+            if start_date and in_date < start_date:
+                continue
+            if end_date and in_date > end_date:
+                continue
+            filtered_inventory.append(i)
+        inventory = filtered_inventory
+    
+    # 到期预警
+    warning_days = int(request.GET.get('warning_days', 7))
+    today = datetime.now().strftime('%Y-%m-%d')
+    
+    for item in inventory:
+        expiry = item.get('expiry_date', '')
+        if expiry:
+            if expiry < today:
+                item['status'] = '已过期'
+                item['status_class'] = 'red'
+            elif (datetime.strptime(expiry, '%Y-%m-%d') - datetime.now()).days <= warning_days:
+                item['status'] = '即将过期'
+                item['status_class'] = 'orange'
+            else:
+                item['status'] = '正常'
+                item['status_class'] = 'green'
+    
+    # 按入库日期倒序排序
+    inventory.sort(key=lambda x: x.get('in_date', x.get('created_at', '')), reverse=True)
+    
+    # 分页
+    total_records = len(inventory)
+    total_pages = (total_records + per_page - 1) // per_page
+    page = max(1, min(page, total_pages)) if total_pages > 0 else 1
+    
+    start_idx = (page - 1) * per_page
+    end_idx = start_idx + per_page
+    paginated_inventory = inventory[start_idx:end_idx]
+    
+    # 分页导航
+    page_range = []
+    if total_pages <= 10:
+        page_range = list(range(1, total_pages + 1))
+    else:
+        if page <= 5:
+            page_range = list(range(1, 8)) + ['...', total_pages]
+        elif page >= total_pages - 4:
+            page_range = [1, '...'] + list(range(total_pages - 6, total_pages + 1))
+        else:
+            page_range = [1, '...'] + list(range(page - 2, page + 3)) + ['...', total_pages]
+    
+    return render(request, 'inventory_list.html', {
+        'inventory': paginated_inventory,
+        'total_records': total_records,
+        'total_pages': total_pages,
+        'current_page': page,
+        'page_range': page_range,
+        'has_prev': page > 1,
+        'has_next': page < total_pages,
+        'start_date': start_date,
+        'end_date': end_date,
+        'customers': customers,
+        'areas': areas,
+        'warning_days': warning_days,
+        'filter_customer_id': customer_id or '',
+        'filter_area': area or '',
+        'filter_room': room or '',
+        'filter_product_name': product_name or '',
+    })
+
+
+
+
+
+# ==================== 到期预警 ====================
+
+@login_required
+
+def expiry_warning(request):
+
+    """到期预警列表"""
+
+    inventory = get_inventory()
+
+    warning_days = int(request.GET.get('days', 7))
+
+    today = datetime.now()
+
+    
+
+    warnings = []
+
+    for item in inventory:
+
+        expiry = item.get('expiry_date', '')
+
+        if expiry:
+
+            days_left = (datetime.strptime(expiry, '%Y-%m-%d') - today).days
+
+            if days_left <= warning_days:
+
+                item['days_left'] = days_left
+
+                item['status'] = '已过期' if days_left < 0 else f'{days_left}天后到期'
+
+                warnings.append(item)
+
+    
+
+    # 按剩余天数排序
+
+    warnings.sort(key=lambda x: x.get('days_left', 999))
+
+    
+
+    return render(request, 'expiry_warning.html', {
+
+        'warnings': warnings,
+
+        'warning_days': warning_days,
+
+    })
+
+
+
+
+
+# ==================== 计费规则 ====================
+
+@login_required
+
+def fee_rule_list(request):
+
+    """计费规则列表"""
+
+    rules = get_fee_rules()
+
+    return render(request, 'fee_rule_list.html', {'rules': rules})
+
+
+
+
+
+@csrf_exempt
+
+@login_required
+
+def fee_rule_add(request):
+
+    """添加计费规则"""
+
+    if request.method == 'POST':
+
+        data = {
+
+            'name': request.POST.get('name', ''),
+
+            'fee_type': request.POST.get('fee_type', ''),
+
+            'fee_period': request.POST.get('fee_period', ''),
+
+            'unit_price': float(request.POST.get('unit_price', 0) or 0),
+
+            'min_unit': request.POST.get('min_unit', ''),
+
+            'free_days': int(request.POST.get('free_days', 0) or 0),
+
+            'created_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+
+        }
+
+        rule = save_fee_rule(data)
+
+        return JsonResponse({'status': 'success', 'id': rule['id']})
+
+    
+
+    # GET请求显示页面
+
+    return render(request, 'fee_rule_form.html', {
+
+        'fee_types': FEE_TYPES,
+
+        'fee_periods': FEE_PERIODS,
+
+    })
+
+
+
+
+
+# ==================== 费用统计 ====================
+
+@login_required
+
+def fee_statistics(request):
+    """费用统计页面 - 支持分页"""
+    from datetime import datetime
+    
+    customers = get_customers()
+    customer_id = request.GET.get('customer_id')
+    page = int(request.GET.get('page', 1))
+    per_page = 20
+    
+    if customer_id == 'all':
+        # 计算所有客户的费用总计
+        fee_data = {'total_fee': 0, 'fee_details': []}
+        inventory = get_inventory()
+        
+        for item in inventory:
+            # 获取计费信息
+            fee_type = item.get('fee_type', '')
+            fee_price = float(item.get('fee_price', 0) or 0)
+            quantity = float(item.get('quantity', 0) or 0)
+            in_date = item.get('in_date', '')
+            
+            # 计算在库天数
+            if in_date:
+                try:
+                    start = datetime.strptime(in_date, '%Y-%m-%d')
+                    end = datetime.now()
+                    days = (end - start).days + 1
+                    if days < 1:
+                        days = 1
+                except:
+                    days = 1
+            else:
+                days = 1
+            
+            # 计算费用
+            if fee_price > 0:
+                fee = quantity * fee_price * days
+            else:
+                fee = 0
+            
+            fee_data['total_fee'] += fee
+            
+            # 获取客户名称
+            customer_name = item.get('customer_name', '')
+            if not customer_name:
+                customer = get_customer_by_id(item.get('customer_id', 0))
+                customer_name = customer.get('name', '') if customer else ''
+            
+            fee_data['fee_details'].append({
+                'customer_name': customer_name,
+                'product_name': item.get('product_name', ''),
+                'product_spec': item.get('product_spec', ''),
+                'warehouse_area': item.get('warehouse_area', ''),
+                'warehouse_room': item.get('warehouse_room', ''),
+                'batch': item.get('batch', ''),
+                'quantity': quantity,
+                'fee_type': fee_type,
+                'fee_price': fee_price,
+                'in_date': in_date,
+                'days': days,
+                'fee': round(fee, 2)
+            })
+        
+        fee_data['total_fee'] = round(fee_data['total_fee'], 2)
+        
+    elif customer_id:
+        fee_data = calculate_storage_fee(int(customer_id))
+    else:
+        fee_data = {'total_fee': 0, 'fee_details': []}
+    
+    # 分页处理
+    all_details = fee_data.get('fee_details', [])
+    total_records = len(all_details)
+    total_pages = (total_records + per_page - 1) // per_page
+    page = max(1, min(page, total_pages)) if total_pages > 0 else 1
+    
+    start_idx = (page - 1) * per_page
+    end_idx = start_idx + per_page
+    paginated_details = all_details[start_idx:end_idx]
+    
+    # 分页导航
+    page_range = []
+    if total_pages <= 10:
+        page_range = list(range(1, total_pages + 1))
+    else:
+        if page <= 5:
+            page_range = list(range(1, 8)) + ['...', total_pages]
+        elif page >= total_pages - 4:
+            page_range = [1, '...'] + list(range(total_pages - 6, total_pages + 1))
+        else:
+            page_range = [1, '...'] + list(range(page - 2, page + 3)) + ['...', total_pages]
+    
+    fee_data['fee_details'] = paginated_details
+    
+    return render(request, 'fee_statistics.html', {
+        'customers': customers,
+        'selected_customer': customer_id,
+        'fee_data': fee_data,
+        'total_records': total_records,
+        'total_pages': total_pages,
+        'current_page': page,
+        'page_range': page_range,
+        'has_prev': page > 1,
+        'has_next': page < total_pages,
+    })
+
+
+
+
+
+def generate_statement(request, customer_id):
+
+    """生成对账单"""
+
+    period = request.GET.get('period', '本月')
+
+    statement = generate_statement(customer_id, period)
+
+    
+
+    return render(request, 'statement.html', {
+
+        'statement': statement,
+
+    })
+
+
+
+
+
+# ==================== API接口 ====================
+
+def api_get_rooms(request, area):
+
+    """获取指定库区的库房列表"""
+
+    rooms = get_warehouse_rooms(area)
+
+    return JsonResponse({'rooms': rooms})
+
+
+
+
+
+def api_get_products(request):
+
+    """获取货品列表（用于下拉）"""
+
+    products = get_products()
+
+    return JsonResponse({'products': products})
+
+
+
+
+
+def api_get_customer_inventory(request, customer_id):
+
+    """获取指定客户的库存"""
+
+    inventory = get_inventory()
+
+    filtered = [i for i in inventory if str(i.get('customer_id')) == str(customer_id)]
+
+    return JsonResponse({'inventory': filtered})
+
+
+
+
+
+# ==================== 操作员管理 ====================
+
+@login_required
+
+def operator_list(request):
+
+    """操作员列表"""
+
+    operators = get_operators()
+
+    return render(request, 'operator_list.html', {'operators': operators})
+
+
+
+
+
+@csrf_exempt
+
+@login_required
+
+def operator_add(request):
+
+    """添加操作员"""
+
+    if request.method == 'POST':
+
+        data = {
+
+            'username': request.POST.get('username', ''),
+
+            'password': request.POST.get('password', ''),
+
+            'name': request.POST.get('name', ''),
+
+            'role': request.POST.get('role', 'operator'),
+
+        }
+
+        operator = save_operator(data)
+
+        return JsonResponse({'status': 'success', 'id': operator['id']})
+
+    
+
+    return render(request, 'operator_form.html')
+
+
+
+
+
+@csrf_exempt
+
+@login_required
+
+def operator_edit(request, operator_id):
+
+    """编辑操作员"""
+
+    operator = get_operator_by_id(operator_id)
+
+    if not operator:
+
+        return HttpResponse('操作员不存在', status=404)
+
+    
+
+    if request.method == 'POST':
+
+        data = {
+
+            'username': request.POST.get('username', ''),
+
+            'password': request.POST.get('password', operator.get('password', '')),
+
+            'name': request.POST.get('name', ''),
+
+            'role': request.POST.get('role', 'operator'),
+
+        }
+
+        update_operator(operator_id, data)
+
+        return JsonResponse({'status': 'success'})
+
+    
+
+    return render(request, 'operator_form.html', {'operator': operator})
+
+
+
+
+
+@csrf_exempt
+
+def operator_delete(request, operator_id):
+
+    """删除操作员"""
+
+    delete_operator(operator_id)
+
+    return JsonResponse({'status': 'success'})
+
+
+
+
+
+@csrf_exempt
+
+def login_page(request):
+
+    """统一登录 - 自动识别账号类型"""
+
+    if request.method == "POST":
+
+        account = request.POST.get("account", "").strip()
+
+        password = request.POST.get("password", "").strip()
+
+        
+
+        if not account or not password:
+
+            return render(request, "unified_login.html", {"error": "请输入账号和密码"})
+
+        
+
+        # 先检查操作员（管理员/库管）
+
+        operator = verify_operator(account, password)
+
+        if operator:
+
+            request.session["operator_id"] = operator.get("id")
+
+            request.session["operator_username"] = operator.get("username")
+
+            request.session["operator_role"] = operator.get("role")
+
+            request.session["login_type"] = "operator"
+
+            return HttpResponseRedirect("/home/")
+
+        
+
+        # 再检查客户
+
+        customers = get_customers()
+
+        for c in customers:
+
+            if c.get("login_account") == account and c.get("login_password") == password:
+
+                request.session["portal_customer_id"] = c.get("id")
+
+                request.session["portal_customer_name"] = c.get("name")
+
+                request.session["login_type"] = "customer"
+
+                return HttpResponseRedirect("/portal/")
+
+        
+
+        return render(request, "unified_login.html", {"error": "账号或密码错误"})
+
+    
+
+    return render(request, "unified_login.html")
+
+
+
+def portal_login(request):
+
+    """客户自助登录"""
+
+    if request.method == 'POST':
+
+        account = request.POST.get('account', '').strip()
+
+        password = request.POST.get('password', '').strip()
+
+        
+
+        if not account or not password:
+
+            return render(request, 'portal_login.html', {'error': '请输入账号和密码'})
+
+        
+
+        # 验证客户登录
+
+        customers = get_customers()
+
+        for c in customers:
+
+            if c.get('login_account') == account and c.get('login_password') == password:
+
+                # 登录成功，保存客户ID到session
+
+                request.session['portal_customer_id'] = c.get('id')
+
+                request.session['portal_customer_name'] = c.get('name')
+
+                return HttpResponseRedirect('/portal/')
+
+        
+
+        return render(request, 'portal_login.html', {'error': '账号或密码错误'})
+
+    
+
+    return render(request, 'portal_login.html')
+
+
+
+
+
+def portal_logout(request):
+
+    """客户退出登录"""
+
+    if 'portal_customer_id' in request.session:
+
+        del request.session['portal_customer_id']
+
+    if 'portal_customer_name' in request.session:
+
+        del request.session['portal_customer_name']
+
+    return HttpResponseRedirect('/portal/login/')
+
+
+
+
+
+def portal_check_login(request):
+
+    """检查客户是否登录"""
+
+    customer_id = request.session.get('portal_customer_id')
+
+    if not customer_id:
+
+        return None
+
+    return customer_id
+
+
+
+
+
+@customer_login_required
+
+def portal_index(request):
+
+    """客户自助首页"""
+
+    customer_id = portal_check_login(request)
+
+    if not customer_id:
+
+        return HttpResponseRedirect('/portal/login/')
+
+    
+
+    customer_name = request.session.get('portal_customer_name', '')
+
+    
+
+    # 统计客户数据
+
+    inventory = get_inventory()
+
+    customer_inventory = [i for i in inventory if str(i.get('customer_id')) == str(customer_id)]
+
+    
+
+    stock_in = get_stock_in_records()
+
+    customer_stock_in = [s for s in stock_in if str(s.get('customer_id')) == str(customer_id)]
+
+    
+
+    stock_out = get_stock_out_records()
+
+    customer_stock_out = [s for s in stock_out if str(s.get('customer_id')) == str(customer_id)]
+
+    
+
+    # 临期预警
+
+    today = datetime.now().strftime('%Y-%m-%d')
+
+    warning_items = []
+
+    for i in customer_inventory:
+
+        expiry = i.get('expiry_date', '')
+
+        if expiry and expiry >= today:
+
+            days = (datetime.strptime(expiry, '%Y-%m-%d') - datetime.strptime(today, '%Y-%m-%d')).days
+
+            if days <= 7:
+
+                warning_items.append(i)
+
+    
+
+    return render(request, 'portal_index.html', {
+
+        'customer_name': customer_name,
+
+        'inventory_count': len(customer_inventory),
+
+        'stock_in_count': len(customer_stock_in),
+
+        'stock_out_count': len(customer_stock_out),
+
+        'warning_count': len(warning_items),
+
+    })
+
+
+
+
+
+@customer_login_required
+
+def portal_inventory(request):
+
+    """客户查看自己库存"""
+
+    customer_id = portal_check_login(request)
+
+    if not customer_id:
+
+        return HttpResponseRedirect('/portal/login/')
+
+    
+
+    customer_name = request.session.get('portal_customer_name', '')
+
+    inventory = get_inventory()
+
+    customer_inventory = [i for i in inventory if str(i.get('customer_id')) == str(customer_id)]
+
+    
+
+    return render(request, 'portal_inventory.html', {
+
+        'customer_name': customer_name,
+
+        'inventory': customer_inventory,
+
+    })
+
+
+
+
+
+@customer_login_required
+
+def portal_stock_in(request):
+
+    """客户查看入库历史"""
+
+    customer_id = portal_check_login(request)
+
+    if not customer_id:
+
+        return HttpResponseRedirect('/portal/login/')
+
+    
+
+    customer_name = request.session.get('portal_customer_name', '')
+
+    stock_in = get_stock_in_records()
+
+    customer_stock_in = [s for s in stock_in if str(s.get('customer_id')) == str(customer_id)]
+
+    
+
+    return render(request, 'portal_stock_in.html', {
+
+        'customer_name': customer_name,
+
+        'records': customer_stock_in,
+
+    })
+
+
+
+
+
+@customer_login_required
+
+def portal_stock_out(request):
+
+    """客户查看出库历史"""
+
+    customer_id = portal_check_login(request)
+
+    if not customer_id:
+
+        return HttpResponseRedirect('/portal/login/')
+
+    
+
+    customer_name = request.session.get('portal_customer_name', '')
+
+    stock_out = get_stock_out_records()
+
+    customer_stock_out = [s for s in stock_out if str(s.get('customer_id')) == str(customer_id)]
+
+    
+
+    return render(request, 'portal_stock_out.html', {
+
+        'customer_name': customer_name,
+
+        'records': customer_stock_out,
+
+    })
+
+
+
+
+
+@customer_login_required
+
+def portal_fee(request):
+
+    """客户查看费用明细"""
+
+    customer_id = portal_check_login(request)
+
+    if not customer_id:
+
+        return HttpResponseRedirect('/portal/login/')
+
+    
+
+    customer_name = request.session.get('portal_customer_name', '')
+
+    inventory = get_inventory()
+
+    customer_inventory = [i for i in inventory if str(i.get('customer_id')) == str(customer_id)]
+
+    
+
+    # 计算费用
+
+    total_fee = 0
+
+    fee_details = []
+
+    today = datetime.now().strftime('%Y-%m-%d')
+
+    
+
+    for item in customer_inventory:
+
+        in_date = item.get('in_date', '')
+
+        if in_date:
+
+            days = (datetime.strptime(today, '%Y-%m-%d') - datetime.strptime(in_date, '%Y-%m-%d')).days
+
+            days = max(1, days)
+
+        else:
+
+            days = 1
+
+        
+
+        quantity = float(item.get('quantity', 0))
+
+        unit_price = float(item.get('fee_price', 0) or 0)
+
+        if unit_price == 0:
+
+            unit_price = 1
+
+        
+
+        fee_type = item.get('fee_type', '')
+
+        if fee_type:
+
+            daily_fee = quantity * unit_price
+
+            total = daily_fee * days
+
+            total_fee += total
+
+            fee_details.append({
+
+                'product_name': item.get('product_name', ''),
+
+                'quantity': quantity,
+
+                'unit': item.get('product_unit', ''),
+
+                'fee_type': fee_type,
+
+                'unit_price': unit_price,
+
+                'days': days,
+
+                'total': round(total, 2),
+
+            })
+
+    
+
+    return render(request, 'portal_fee.html', {
+
+        'customer_name': customer_name,
+
+        'total_fee': round(total_fee, 2),
+
+        'fee_details': fee_details,
+
+    })
+
+
+
+
+
+@customer_login_required
+
+def portal_statement(request):
+
+    """客户生成对账单"""
+
+    customer_id = portal_check_login(request)
+
+    if not customer_id:
+
+        return HttpResponseRedirect('/portal/login/')
+
+    
+
+    customer_name = request.session.get('portal_customer_name', '')
+
+    inventory = get_inventory()
+
+    customer_inventory = [i for i in inventory if str(i.get('customer_id')) == str(customer_id)]
+
+    
+
+    stock_in = get_stock_in_records()
+
+    customer_stock_in = [s for s in stock_in if str(s.get('customer_id')) == str(customer_id)]
+
+    
+
+    stock_out = get_stock_out_records()
+
+    customer_stock_out = [s for s in stock_out if str(s.get('customer_id')) == str(customer_id)]
+
+    
+
+    total_fee = 0
+
+    for item in customer_inventory:
+
+        quantity = float(item.get('quantity', 0))
+
+        unit_price = float(item.get('fee_price', 0) or 0)
+
+        if unit_price == 0:
+
+            unit_price = 1
+
+        total_fee += quantity * unit_price
+
+    
+
+    return render(request, 'portal_statement.html', {
+
+        'customer_name': customer_name,
+
+        'inventory': customer_inventory,
+
+        'stock_in': customer_stock_in,
+
+        'stock_out': customer_stock_out,
+
+        'total_fee': round(total_fee, 2),
+
+    })
+
+
+
+
+
+@customer_login_required
+
+def portal_expiry(request):
+
+    """客户查看临期物品"""
+
+    customer_id = portal_check_login(request)
+
+    if not customer_id:
+
+        return HttpResponseRedirect('/portal/login/')
+
+    
+
+    customer_name = request.session.get('portal_customer_name', '')
+
+    inventory = get_inventory()
+
+    customer_inventory = [i for i in inventory if str(i.get('customer_id')) == str(customer_id)]
+
+    
+
+    today = datetime.now().strftime('%Y-%m-%d')
+
+    warning_items = []
+
+    for i in customer_inventory:
+
+        expiry = i.get('expiry_date', '')
+
+        if expiry and expiry >= today:
+
+            days = (datetime.strptime(expiry, '%Y-%m-%d') - datetime.strptime(today, '%Y-%m-%d')).days
+
+            if days <= 30:
+
+                warning_items.append({
+
+                    'product_name': i.get('product_name', ''),
+
+                    'quantity': i.get('quantity', ''),
+
+                    'unit': i.get('product_unit', ''),
+
+                    'expiry_date': expiry,
+
+                    'days_left': days,
+
+                })
+
+    
+
+    return render(request, 'portal_expiry.html', {
+
+        'customer_name': customer_name,
+
+        'warning_items': warning_items,
+
+    })
+
+
+
+
+
+def logout(request):
+
+    """退出登录"""
+
+    # 清除所有可能的session数据
+
+    session_keys = ['operator_id', 'operator_username', 'operator_role', 
+
+                    'portal_customer_id', 'portal_customer_name', 'login_type']
+
+    for key in session_keys:
+
+        if key in request.session:
+
+            del request.session[key]
+
+    
+
+    # 清除整个session
+
+    request.session.flush()
+
+    
+
+    # 重定向到登录页面（根路径）
+
+    return HttpResponseRedirect('/')
+
+
+# ==================== 打印功能 ====================
+
+from datetime import datetime, timedelta
+
+@login_required
+def print_stock_in(request, record_id):
+    """打印入库单 - 支持同一天多货品合并打印"""
+    stock_in = get_stock_in_records()
+    inventory = get_inventory()
+    
+    # 获取指定记录
+    target_record = None
+    for r in stock_in:
+        if str(r.get('id')) == str(record_id):
+            target_record = r
+            break
+    
+    if not target_record:
+        return HttpResponse('入库记录不存在', status=404)
+    
+    # 获取同一天、同一客户的所有入库记录
+    record_date = target_record.get('created_at', '')[:10]
+    records = []
+    total_quantity = 0
+    for r in stock_in:
+        if (str(r.get('customer_id')) == str(target_record.get('customer_id')) and
+            r.get('created_at', '')[:10] == record_date):
+            records.append(r)
+            total_quantity += float(r.get('quantity', 0) or 0)
+    
+    return render(request, 'print_stock_in.html', {
+        'records': records,
+        'total_quantity': total_quantity
+    })
+
+@login_required
+def print_stock_out(request, record_id):
+    """打印出库单 - 显示结余数量
+    
+    结余 = 当前库存中该货品的数量（出库后剩余）
+    """
+    stock_out = get_stock_out_records()
+    inventory = get_inventory()
+    
+    # 获取指定记录
+    target_record = None
+    for r in stock_out:
+        if str(r.get('id')) == str(record_id):
+            target_record = r
+            break
+    
+    if not target_record:
+        return HttpResponse('出库记录不存在', status=404)
+    
+    # 获取同一天、同一客户的所有出库记录
+    record_date = target_record.get('created_at', '')[:10]
+    records = []
+    total_quantity = 0
+    for r in stock_out:
+        if (str(r.get('customer_id')) == str(target_record.get('customer_id')) and
+            r.get('created_at', '')[:10] == record_date):
+            # 计算结余（当前库存 = 出库后的剩余数量）
+            remaining = 0
+            for item in inventory:
+                if (str(item.get('customer_id')) == str(r.get('customer_id')) and
+                    item.get('product_name') == r.get('product_name') and
+                    item.get('warehouse_area') == r.get('warehouse_area') and
+                    item.get('warehouse_room') == r.get('warehouse_room') and
+                    (item.get('batch') or '') == (r.get('batch') or '')):
+                    remaining = float(item.get('quantity', 0) or 0)
+                    break
+            r['remaining'] = remaining
+            records.append(r)
+            total_quantity += float(r.get('quantity', 0) or 0)
+    
+    return render(request, 'print_stock_out.html', {
+        'records': records,
+        'total_quantity': total_quantity
+    })
+
+
+
+# ==================== 编辑和删除功能 ====================
+
+from datetime import datetime, timedelta
+
+@login_required
+def edit_stock_in(request, record_id):
+    """编辑入库单（48小时内可编辑）"""
+    stock_in = get_stock_in_records()
+    record = None
+    record_idx = -1
+    for i, r in enumerate(stock_in):
+        if str(r.get('id')) == str(record_id):
+            record = r
+            record_idx = i
+            break
+    
+    if not record:
+        return JsonResponse({'status': 'error', 'message': '记录不存在'}, status=404)
+    
+    created_str = record.get('created_at', '')
+    if created_str:
+        try:
+            created_time = datetime.strptime(created_str, '%Y-%m-%d %H:%M:%S')
+            if datetime.now() - created_time > timedelta(hours=48):
+                return JsonResponse({'status': 'error', 'message': '超过48小时，无法编辑'}, status=403)
+        except:
+            pass
+    
+    if request.method == 'POST':
+        old_qty = float(record.get('quantity', 0) or 0)
+        new_qty = float(request.POST.get('quantity', old_qty))
+        
+        stock_in[record_idx]['product_name'] = request.POST.get('product_name', record.get('product_name', ''))
+        stock_in[record_idx]['quantity'] = new_qty
+        save_json_file('stock_in.json', stock_in)
+        
+        if old_qty != new_qty:
+            inventory = get_inventory()
+            for item in inventory:
+                if (item.get('customer_id') == record.get('customer_id') and
+                    item.get('product_name') == record.get('product_name')):
+                    item['quantity'] = float(item.get('quantity', 0)) - old_qty + new_qty
+                    break
+            save_json_file('inventory.json', inventory)
+        
+        return JsonResponse({'status': 'success'})
+    
+    customers = get_customers()
+    return render(request, 'stock_in_edit.html', {'record': record, 'customers': customers})
+
+@login_required
+def edit_stock_out(request, record_id):
+    """编辑出库单（48小时内可编辑）"""
+    stock_out = get_stock_out_records()
+    record = None
+    record_idx = -1
+    for i, r in enumerate(stock_out):
+        if str(r.get('id')) == str(record_id):
+            record = r
+            record_idx = i
+            break
+    
+    if not record:
+        return JsonResponse({'status': 'error', 'message': '记录不存在'}, status=404)
+    
+    created_str = record.get('created_at', '')
+    if created_str:
+        try:
+            created_time = datetime.strptime(created_str, '%Y-%m-%d %H:%M:%S')
+            if datetime.now() - created_time > timedelta(hours=48):
+                return JsonResponse({'status': 'error', 'message': '超过48小时，无法编辑'}, status=403)
+        except:
+            pass
+    
+    if request.method == 'POST':
+        old_qty = float(record.get('quantity', 0) or 0)
+        new_qty = float(request.POST.get('quantity', old_qty))
+        
+        stock_out[record_idx]['quantity'] = new_qty
+        save_json_file('stock_out.json', stock_out)
+        
+        if old_qty != new_qty:
+            inventory = get_inventory()
+            for item in inventory:
+                if (item.get('customer_id') == record.get('customer_id') and
+                    item.get('product_name') == record.get('product_name')):
+                    item['quantity'] = float(item.get('quantity', 0)) + old_qty - new_qty
+                    break
+            save_json_file('inventory.json', inventory)
+        
+        return JsonResponse({'status': 'success'})
+    
+    inventory = get_inventory()
+    customer_inventory = [item for item in inventory if str(item.get('customer_id')) == str(record.get('customer_id'))]
+    
+    import json
+    return render(request, 'stock_out_edit.html', {
+        'record': record,
+        'inventory_json': json.dumps(customer_inventory, ensure_ascii=False)
+    })
+
+@login_required
+def delete_stock_out(request, record_id):
+    """删除出库单并恢复库存"""
+    stock_out = get_stock_out_records()
+    record = None
+    record_idx = -1
+    for i, r in enumerate(stock_out):
+        if str(r.get('id')) == str(record_id):
+            record = r
+            record_idx = i
+            break
+    
+    if not record:
+        return JsonResponse({'status': 'error', 'message': '记录不存在'}, status=404)
+    
+    if request.method == 'POST':
+        qty = float(record.get('quantity', 0) or 0)
+        inventory = get_inventory()
+        for item in inventory:
+            if (item.get('customer_id') == record.get('customer_id') and
+                item.get('product_name') == record.get('product_name')):
+                item['quantity'] = float(item.get('quantity', 0)) + qty
+                break
+        save_json_file('inventory.json', inventory)
+        
+        stock_out.pop(record_idx)
+        save_json_file('stock_out.json', stock_out)
+        
+        return JsonResponse({'status': 'success'})
+    
+    return JsonResponse({'status': 'error', 'message': '仅支持POST请求'}, status=405)
+
+
+# ==================== 导出Excel功能 ====================
+
+import os
+import shutil
+from datetime import datetime
+from django.http import FileResponse, JsonResponse
+from django.conf import settings
+
+def export_stock_in_excel(request, record_id):
+    """导出入库单Excel"""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, Alignment, Border, Side
+    
+    stock_in = get_stock_in_records()
+    record = None
+    for r in stock_in:
+        if str(r.get('id')) == str(record_id):
+            record = r
+            break
+    
+    if not record:
+        return JsonResponse({'status': 'error', 'message': '记录不存在'})
+    
+    # 获取同一天、同一客户的所有入库记录
+    record_date = record.get('in_date') or record.get('created_at', '')[:10]
+    records = []
+    for r in stock_in:
+        r_date = r.get('in_date') or r.get('created_at', '')[:10]
+        if (str(r.get('customer_id')) == str(record.get('customer_id')) and
+            r_date == record_date):
+            records.append(r)
+    
+    # 创建Excel
+    wb = Workbook()
+    ws = wb.active
+    ws.title = '入库单'
+    
+    # 样式
+    title_font = Font(size=18, bold=True)
+    header_font = Font(size=12, bold=True)
+    center_align = Alignment(horizontal='center', vertical='center')
+    thin_border = Border(
+        left=Side(style='thin'),
+        right=Side(style='thin'),
+        top=Side(style='thin'),
+        bottom=Side(style='thin')
+    )
+    
+    # 标题
+    ws['A1'] = '入库单'
+    ws['A1'].font = title_font
+    ws['A1'].alignment = center_align
+    ws.merge_cells('A1:G1')
+    
+    # 基本信息
+    ws['A3'] = '客户名称:'
+    ws['B3'] = record.get('customer_name', '')
+    ws['E3'] = '入库日期:'
+    ws['F3'] = record_date
+    
+    # 表头
+    headers = ['序号', '库房', '货品名称', '规格', '单位', '数量', '批次']
+    for col, h in enumerate(headers, 1):
+        cell = ws.cell(row=5, column=col, value=h)
+        cell.font = header_font
+        cell.alignment = center_align
+        cell.border = thin_border
+    
+    # 数据行
+    total_qty = 0
+    for idx, r in enumerate(records):
+        row = 6 + idx
+        data = [
+            idx + 1,
+            f"{r.get('warehouse_area', '')}-{r.get('warehouse_room', '')}",
+            r.get('product_name', ''),
+            r.get('product_spec', ''),
+            r.get('product_unit', ''),
+            r.get('quantity', 0),
+            r.get('batch', '')
+        ]
+        for col, val in enumerate(data, 1):
+            cell = ws.cell(row=row, column=col, value=val)
+            cell.alignment = center_align
+            cell.border = thin_border
+        total_qty += float(r.get('quantity', 0) or 0)
+    
+    # 合计行
+    total_row = 6 + len(records)
+    ws.cell(row=total_row, column=5, value='合计:').font = header_font
+    ws.cell(row=total_row, column=6, value=total_qty).font = header_font
+    
+    # 调整列宽
+    ws.column_dimensions['A'].width = 8
+    ws.column_dimensions['B'].width = 10
+    ws.column_dimensions['C'].width = 20
+    ws.column_dimensions['D'].width = 12
+    ws.column_dimensions['E'].width = 8
+    ws.column_dimensions['F'].width = 10
+    ws.column_dimensions['G'].width = 15
+    
+    # 保存到内存
+    from io import BytesIO
+    buffer = BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    
+    response = FileResponse(buffer, as_attachment=True,
+                           filename=f'入库单_{record.get("customer_name", "")}_{record_date}.xlsx')
+    response['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    return response
+
+def export_stock_out_excel(request, record_id):
+    """导出出库单Excel"""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, Alignment, Border, Side
+    
+    stock_out = get_stock_out_records()
+    inventory = get_inventory()
+    record = None
+    for r in stock_out:
+        if str(r.get('id')) == str(record_id):
+            record = r
+            break
+    
+    if not record:
+        return JsonResponse({'status': 'error', 'message': '记录不存在'})
+    
+    # 获取同一天、同一客户的出库记录
+    record_date = record.get('out_date') or record.get('created_at', '')[:10]
+    records = []
+    for r in stock_out:
+        r_date = r.get('out_date') or r.get('created_at', '')[:10]
+        if (str(r.get('customer_id')) == str(record.get('customer_id')) and
+            r_date == record_date):
+            # 计算结余（当前库存）
+            remaining = 0
+            for item in inventory:
+                if (str(item.get('customer_id')) == str(r.get('customer_id')) and
+                    item.get('product_name') == r.get('product_name') and
+                    item.get('warehouse_area') == r.get('warehouse_area') and
+                    item.get('warehouse_room') == r.get('warehouse_room')):
+                    remaining = float(item.get('quantity', 0) or 0)
+                    break
+            r['remaining'] = remaining
+            records.append(r)
+    
+    # 创建Excel
+    wb = Workbook()
+    ws = wb.active
+    ws.title = '出库单'
+    
+    # 样式
+    title_font = Font(size=18, bold=True)
+    header_font = Font(size=12, bold=True)
+    center_align = Alignment(horizontal='center', vertical='center')
+    thin_border = Border(
+        left=Side(style='thin'),
+        right=Side(style='thin'),
+        top=Side(style='thin'),
+        bottom=Side(style='thin')
+    )
+    
+    # 标题
+    ws['A1'] = '出库单'
+    ws['A1'].font = title_font
+    ws['A1'].alignment = center_align
+    ws.merge_cells('A1:H1')
+    
+    # 基本信息
+    ws['A3'] = '客户名称:'
+    ws['B3'] = record.get('customer_name', '')
+    ws['E3'] = '出库日期:'
+    ws['F3'] = record_date
+    
+    # 表头
+    headers = ['序号', '库房', '货品名称', '规格', '单位', '出库数量', '结余数量', '批次']
+    for col, h in enumerate(headers, 1):
+        cell = ws.cell(row=5, column=col, value=h)
+        cell.font = header_font
+        cell.alignment = center_align
+        cell.border = thin_border
+    
+    # 数据行
+    total_qty = 0
+    for idx, r in enumerate(records):
+        row = 6 + idx
+        data = [
+            idx + 1,
+            f"{r.get('warehouse_area', '')}-{r.get('warehouse_room', '')}",
+            r.get('product_name', ''),
+            r.get('product_spec', ''),
+            r.get('product_unit', ''),
+            r.get('quantity', 0),
+            r.get('remaining', 0),
+            r.get('batch', '')
+        ]
+        for col, val in enumerate(data, 1):
+            cell = ws.cell(row=row, column=col, value=val)
+            cell.alignment = center_align
+            cell.border = thin_border
+        total_qty += float(r.get('quantity', 0) or 0)
+    
+    # 合计行
+    total_row = 6 + len(records)
+    ws.cell(row=total_row, column=5, value='合计:').font = header_font
+    ws.cell(row=total_row, column=6, value=total_qty).font = header_font
+    
+    # 调整列宽
+    ws.column_dimensions['A'].width = 8
+    ws.column_dimensions['B'].width = 10
+    ws.column_dimensions['C'].width = 20
+    ws.column_dimensions['D'].width = 12
+    ws.column_dimensions['E'].width = 8
+    ws.column_dimensions['F'].width = 10
+    ws.column_dimensions['G'].width = 10
+    ws.column_dimensions['H'].width = 15
+    
+    # 保存到内存
+    from io import BytesIO
+    buffer = BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    
+    response = FileResponse(buffer, as_attachment=True,
+                           filename=f'出库单_{record.get("customer_name", "")}_{record_date}.xlsx')
+    response['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    return response

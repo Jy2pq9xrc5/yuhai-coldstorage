@@ -1,0 +1,89 @@
+{% extends 'base.html' %}
+
+{% block title %}我的费用 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card-header">
+    <h2 class="card-title">💰 我的仓储费明细</h2>
+    <p style="color:#666; font-size:13px;">仓储费按天累加，入库到出清为止。期间：{{ start_date }} ~ {{ end_date }}</p>
+    <a href="{% url 'portal_index' %}" class="btn btn-sm" style="margin-top: 10px;">返回首页</a>
+</div>
+
+<div class="card" style="background: linear-gradient(135deg, #007bff, #0056b3); color: white;">
+    <div style="text-align: center; padding: 20px;">
+        <div style="font-size: 16px; opacity: 0.9;">应付总仓储费</div>
+        <div style="font-size: 48px; font-weight: bold;">¥{{ total_fee|floatformat:2 }}</div>
+        {% if months_count %}
+        <div style="margin-top:8px; font-size:13px; opacity:0.85;">
+            覆盖 {{ months_count }} 个月 · 月均 ¥{{ avg_monthly|floatformat:2 }}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if daily_fees %}
+<div class="card" style="margin-bottom: 20px;">
+    <div class="section-title" style="margin-bottom: 12px;">📅 按日明细（{{ daily_fees|length }} 个计费日）</div>
+    <div class="table-wrapper">
+    <table>
+        <tr>
+            <th>日期</th>
+            <th>货品</th>
+            <th>在库数量</th>
+            <th>计费方式</th>
+            <th>单价</th>
+            <th>当日费</th>
+        </tr>
+        {% for d in daily_fees %}
+            {% for row in d.rows %}
+            <tr>
+                <td>{% if forloop.parentloop.first and forloop.first %}<strong>{{ d.date }}</strong>{% endif %}</td>
+                <td>{{ row.product_name }}</td>
+                <td>{% if '托盘' in row.fee_type or '托' in row.fee_type %}{% if row.pallet_count and row.pallet_count > 0 %}{{ row.pallet_count|floatformat:'0' }} 托{% else %}{{ row.quantity|floatformat:'0' }} 托{% endif %}{% else %}{{ row.quantity|floatformat:'0' }} {{ row.unit }}{% if row.weight_kg and row.weight_kg > 0 %}<small style="color:#888">（{{ row.weight_kg|floatformat:1 }} kg）</small>{% endif %}{% endif %}</td>
+                <td>{{ row.fee_type }}</td>
+                <td>¥{{ row.fee_price }}</td>
+                <td><strong>¥{{ row.fee|floatformat:2 }}</strong></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" style="color:#999;">{{ d.date }} 当日无费用</td></tr>
+            {% endfor %}
+        {% endfor %}
+    </table>
+    </div>
+</div>
+{% elif fee_details %}
+<div class="card" style="margin-bottom: 20px;">
+    <div class="section-title" style="margin-bottom: 12px;">💰 按货品汇总</div>
+    <div class="table-wrapper">
+    <table>
+        <tr>
+            <th>货品</th>
+            <th>在库数量</th>
+            <th>在库区间</th>
+            <th>天数</th>
+            <th>计费方式</th>
+            <th>单价</th>
+            <th>单日费</th>
+            <th>区间费</th>
+        </tr>
+        {% for f in fee_details %}
+        <tr>
+            <td>{{ f.product_name }}</td>
+            <td>{% if '托盘' in f.fee_type or '托' in f.fee_type %}{% if f.pallet_count and f.pallet_count > 0 %}{{ f.pallet_count|floatformat:'0' }} 托{% else %}{{ f.quantity|floatformat:'0' }} 托{% endif %}{% else %}{{ f.quantity|floatformat:'0' }} {{ f.unit }}{% if f.weight_kg and f.weight_kg > 0 %}<small style="color:#888">（{{ f.weight_kg|floatformat:1 }} kg）</small>{% endif %}{% endif %}</td>
+            <td>{{ f.in_date }} ~ {{ f.out_date|default:"在库" }}</td>
+            <td>{{ f.days }} 天</td>
+            <td>{{ f.fee_type }}</td>
+            <td>¥{{ f.fee_price }}</td>
+            <td>¥{{ f.unit_rate|floatformat:2 }}</td>
+            <td><strong>¥{{ f.fee|floatformat:2 }}</strong></td>
+        </tr>
+        {% endfor %}
+    </table>
+    </div>
+</div>
+{% else %}
+<div class="card" style="margin-bottom: 20px;">
+    <p style="text-align: center; color: #999; padding: 40px;">该期间无仓储费记录</p>
+</div>
+{% endif %}
+{% endblock %}

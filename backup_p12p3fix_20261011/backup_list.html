@@ -1,0 +1,339 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}数据备份 - 冷库管理系统{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">💾 数据备份</h2>
+            <p class="card-subtitle">管理系统数据备份</p>
+        </div>
+        <a href="{% url 'system_status' %}" class="btn btn-secondary btn-sm">← 返回</a>
+    </div>
+
+    <!-- 操作按钮 -->
+    <div class="flex gap-2 flex-wrap" style="margin-bottom: 20px;">
+        <button onclick="createBackup()" class="btn btn-success">➕ 创建新备份</button>
+        <button onclick="showImportModal()" class="btn btn-secondary">📥 导入备份</button>
+        <button onclick="showExportModal()" class="btn btn-secondary">📤 导出</button>
+    </div>
+
+    <!-- 手机端卡片列表 -->
+    <div class="backup-list">
+        {% for backup in backups %}
+        <div class="backup-card">
+            <div class="backup-card-header">
+                <div class="backup-card-name">{{ backup.name }}</div>
+                <div class="backup-type-badge type-{{ backup.type }}">
+                    {% if backup.type == 'manual' %}手动{% elif backup.type == 'auto' %}自动{% elif backup.type == 'imported' %}导入{% else %}{{ backup.type }}{% endif %}
+                </div>
+            </div>
+            <div class="backup-card-info">
+                <div>
+                    <label>创建时间</label>
+                    <span>{{ backup.created_at }}</span>
+                </div>
+                <div>
+                    <label>文件</label>
+                    <span>{{ backup.files|length }} 个</span>
+                </div>
+                <div style="grid-column: span 2;">
+                    <label>描述</label>
+                    <span>{{ backup.description|default:"—" }}</span>
+                </div>
+            </div>
+            <div class="backup-card-actions">
+                <button onclick="restoreBackup('{{ backup.name }}')" class="btn btn-sm btn-warning">恢复</button>
+                <button onclick="exportSingleBackup('{{ backup.name }}')" class="btn btn-sm btn-secondary">导出</button>
+                <button onclick="deleteBackup('{{ backup.name }}')" class="btn btn-sm btn-danger">删除</button>
+            </div>
+        </div>
+        {% empty %}
+        <div style="text-align: center; color: var(--gray-400); padding: 40px;">
+            暂无备份数据
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- 桌面端表格 -->
+    <div class="backup-table">
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>备份名称</th>
+                        <th>类型</th>
+                        <th>描述</th>
+                        <th>创建时间</th>
+                        <th>文件</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for backup in backups %}
+                    <tr>
+                        <td style="font-family: monospace; font-size: 12px; word-break: break-all;">{{ backup.name }}</td>
+                        <td><div class="backup-type-badge type-{{ backup.type }}">
+                            {% if backup.type == 'manual' %}手动{% elif backup.type == 'auto' %}自动{% elif backup.type == 'imported' %}导入{% else %}{{ backup.type }}{% endif %}
+                        </div></td>
+                        <td style="color: var(--gray-500);">{{ backup.description|default:"—" }}</td>
+                        <td style="white-space: nowrap;">{{ backup.created_at }}</td>
+                        <td style="text-align: center;">{{ backup.files|length }}</td>
+                        <td>
+                            <div class="flex gap-1">
+                                <button onclick="restoreBackup('{{ backup.name }}')" class="btn btn-sm btn-warning">恢复</button>
+                                <button onclick="exportSingleBackup('{{ backup.name }}')" class="btn btn-sm btn-secondary">导出</button>
+                                <button onclick="deleteBackup('{{ backup.name }}')" class="btn btn-sm btn-danger">删除</button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--gray-400); padding: 40px;">
+                            暂无备份数据
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 导出模态框 -->
+<div id="exportModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box">
+        <h3 style="margin-bottom: 16px;">📤 导出备份</h3>
+        <div style="margin-bottom: 12px;">
+            <label class="form-label">导出类型</label>
+            <select id="exportType" class="form-control">
+                <option value="all">导出所有备份</option>
+                <option value="single">导出单个备份</option>
+            </select>
+        </div>
+        <div id="singleBackupSelect" style="display:none; margin-bottom: 12px;">
+            <label class="form-label">选择备份</label>
+            <select id="backupSelect" class="form-control">
+                {% for backup in backups %}
+                <option value="{{ backup.name }}">{{ backup.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="margin-bottom: 16px;">
+            <label class="form-label">导出位置</label>
+            <input type="text" id="exportPath" placeholder="例如: ~/Desktop/backup" class="form-control">
+            <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
+                <button onclick="setPath('~/Desktop/backup')" class="btn btn-sm btn-secondary">桌面</button>
+                <button onclick="setPath('~/Documents/backup')" class="btn btn-sm btn-secondary">文档</button>
+                <button onclick="setPath('/Volumes/')" class="btn btn-sm btn-secondary">U盘</button>
+            </div>
+        </div>
+        <div style="display:flex; gap:10px;">
+            <button onclick="hideExportModal()" class="btn btn-secondary" style="flex:1;">取消</button>
+            <button onclick="doExport()" class="btn btn-primary" style="flex:1;">导出</button>
+        </div>
+    </div>
+</div>
+
+<!-- 导入模态框 -->
+<div id="importModal" class="modal-overlay" style="display:none;">
+    <div class="modal-box">
+        <h3 style="margin-bottom: 16px;">📥 导入备份</h3>
+        <div style="margin-bottom: 12px;">
+            <label class="form-label">备份文件路径</label>
+            <input type="text" id="importFile" placeholder="输入 .zip 文件路径" class="form-control">
+        </div>
+        <div style="background: #fef9c3; padding: 10px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; color: #92400e;">
+            ⚠️ 导入后不会自动覆盖当前数据，需手动恢复。
+        </div>
+        <div style="display:flex; gap:10px;">
+            <button onclick="hideImportModal()" class="btn btn-secondary" style="flex:1;">取消</button>
+            <button onclick="doImport()" class="btn btn-primary" style="flex:1;">导入</button>
+        </div>
+    </div>
+</div>
+
+<style>
+/* 辅助工具类 */
+.flex { display: flex; }
+.gap-1 { gap: 4px; }
+.gap-2 { gap: 8px; }
+
+/* 备份类型徽章 */
+.backup-type-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 500;
+}
+.type-manual  { background: #dbeafe; color: #1d4ed8; }
+.type-auto    { background: #d1fae5; color: #065f46; }
+.type-imported { background: #ede9fe; color: #6d28d9; }
+.type-safety  { background: #f3f4f6; color: #374151; }
+.type-default { background: #f3f4f6; color: #6b7280; }
+
+/* 模态框 */
+.modal-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5); z-index: 1000;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.modal-box {
+    background: white; padding: 24px; border-radius: 16px;
+    max-width: 480px; width: 100%; max-height: 90vh; overflow-y: auto;
+}
+
+/* 按钮颜色扩展 */
+.btn-warning { background: var(--warning); color: white; }
+.btn-warning:hover { background: #d97706; }
+
+/* 手机端 */
+@media (max-width: 768px) {
+    .backup-list { display: flex !important; }
+    .backup-table { display: none !important; }
+    .backup-card {
+        background: white; border-radius: 12px; padding: 14px;
+        border: 1px solid var(--gray-200); margin-bottom: 10px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .backup-card-header {
+        display: flex; justify-content: space-between; align-items: flex-start;
+        margin-bottom: 10px; padding-bottom: 10px;
+        border-bottom: 1px solid var(--gray-200);
+    }
+    .backup-card-name { font-weight: 600; font-size: 13px; word-break: break-all; flex: 1; margin-right: 8px; }
+    .backup-card-info {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+        margin-bottom: 12px; font-size: 12px; color: var(--gray-600);
+    }
+    .backup-card-info label { font-size: 11px; color: var(--gray-400); display: block; margin-bottom: 1px; }
+    .backup-card-info div[style*="grid-column"] { grid-column: span 2; }
+    .backup-card-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .backup-card-actions .btn { padding: 8px 4px; font-size: 12px; text-align: center; }
+}
+/* 桌面端 */
+@media (min-width: 769px) {
+    .backup-list { display: none !important; }
+    .backup-table { display: block !important; }
+    .flex.gap-2 { gap: 10px; }
+}
+</style>
+
+<script>
+function getCsrfToken() {
+    var tokenEl = document.querySelector('[name=csrfmiddlewaretoken]');
+    if (tokenEl) return tokenEl.value;
+    var match = document.cookie.match(/csrftoken=([^;]+)/);
+    return match ? match[1] : '';
+}
+
+document.getElementById('exportType').addEventListener('change', function() {
+    document.getElementById('singleBackupSelect').style.display = this.value === 'single' ? 'block' : 'none';
+});
+
+function setPath(path) { document.getElementById('exportPath').value = path; }
+function showExportModal() { document.getElementById('exportModal').style.display = 'flex'; }
+function hideExportModal() { document.getElementById('exportModal').style.display = 'none'; }
+function showImportModal() { document.getElementById('importModal').style.display = 'flex'; }
+function hideImportModal() { document.getElementById('importModal').style.display = 'none'; }
+
+function doExport() {
+    const exportPath = document.getElementById('exportPath').value.trim();
+    if (!exportPath) { alert('请输入导出路径！'); return; }
+    const exportType = document.getElementById('exportType').value;
+    let url, body;
+    if (exportType === 'all') {
+        url = '/api/system/backup/export-all/';
+        body = JSON.stringify({export_path: exportPath});
+    } else {
+        url = '/api/system/backup/export/';
+        body = JSON.stringify({backup_name: document.getElementById('backupSelect').value, export_path: exportPath});
+    }
+    document.querySelector('#exportModal h3').textContent = '📤 正在导出...';
+    fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken()},
+        body: body
+    })
+    .then(r => r.json())
+    .then(data => {
+        document.querySelector('#exportModal h3').textContent = '📤 导出备份';
+        if (data.success) { alert('✅ 导出成功！'); hideExportModal(); }
+        else { alert('❌ 导出失败：' + data.error); }
+    })
+    .catch(err => { document.querySelector('#exportModal h3').textContent = '📤 导出备份'; alert('❌ 导出失败：' + err.message); });
+}
+
+function doImport() {
+    const importFile = document.getElementById('importFile').value.trim();
+    if (!importFile) { alert('请输入文件路径！'); return; }
+    if (!importFile.endsWith('.zip')) { alert('请选择 .zip 格式！'); return; }
+    document.querySelector('#importModal h3').textContent = '📥 正在导入...';
+    fetch('/api/system/backup/import/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken()},
+        body: JSON.stringify({import_file: importFile})
+    })
+    .then(r => r.json())
+    .then(data => {
+        document.querySelector('#importModal h3').textContent = '📥 导入备份';
+        if (data.success) { alert('✅ 导入成功！'); location.reload(); }
+        else { alert('❌ 导入失败：' + data.error); }
+    })
+    .catch(err => { document.querySelector('#importModal h3').textContent = '📥 导入备份'; alert('❌ 导入失败：' + err.message); });
+}
+
+function exportSingleBackup(name) {
+    document.getElementById('exportType').value = 'single';
+    document.getElementById('singleBackupSelect').style.display = 'block';
+    document.getElementById('backupSelect').value = name;
+    showExportModal();
+}
+
+function createBackup() {
+    const description = prompt('请输入备份描述（可选）：');
+    if (description === null) return;
+    fetch('/api/system/backup/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken()},
+        body: JSON.stringify({type: 'manual', description: description})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) { alert('✅ 备份创建成功！'); location.reload(); }
+        else { alert('❌ 备份失败：' + data.error); }
+    });
+}
+
+function restoreBackup(name) {
+    if (!confirm('⚠️ 恢复将覆盖当前数据！\n系统会自动创建安全备份。\n\n确定继续吗？')) return;
+    fetch('/api/system/backup/' + encodeURIComponent(name) + '/restore/', {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCsrfToken()}
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) { alert('✅ 恢复成功！'); location.reload(); }
+        else { alert('❌ 恢复失败：' + data.error); }
+    });
+}
+
+function deleteBackup(name) {
+    if (!confirm('确定删除此备份？')) return;
+    fetch('/api/system/backup/' + encodeURIComponent(name) + '/delete/', {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCsrfToken()}
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) { alert('✅ 删除成功！'); location.reload(); }
+        else { alert('❌ 删除失败：' + data.error); }
+    });
+}
+</script>
+{% endblock %}

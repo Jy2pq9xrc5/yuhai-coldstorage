@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>{% block title %}冷库管理系统{% endblock %}</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --primary-light: #dbeafe;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --gray-50: #f9fafb;
+            --gray-100: #f3f4f6;
+            --gray-200: #e5e7eb;
+            --gray-300: #d1d5db;
+            --gray-400: #9ca3af;
+            --gray-500: #6b7280;
+            --gray-600: #4b5563;
+            --gray-700: #374151;
+            --gray-800: #1f2937;
+            --gray-900: #111827;
+        }
+        
+        html { font-size: 16px; }
+        
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; 
+            background: var(--gray-100); 
+            color: var(--gray-800);
+            line-height: 1.5;
+            -webkit-text-size-adjust: 100%;
+        }
+        
+        .container { max-width: 1400px; margin: 0 auto; padding: 16px; }
+        
+        /* ========== 顶部导航栏 - 移动端优化 ========== */
+        .top-nav { 
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark)); 
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+        
+        .top-nav-inner {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        /* 第一行：品牌 + 用户 */
+        .nav-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(255,255,255,0.15);
+        }
+        
+        .nav-brand {
+            color: white;
+            font-size: 1.125rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .nav-brand .icon {
+            font-size: 1.5rem;
+        }
+        
+        .nav-user {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .nav-user .username {
+            color: white;
+            font-size: 0.875rem;
+            max-width: 80px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .nav-user .logout-btn {
+            background: rgba(239,68,68,0.3);
+            color: white;
+            text-decoration: none;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            transition: background 0.2s;
+        }
+        
+        .nav-user .logout-btn:hover {
+            background: rgba(239,68,68,0.5);
+        }
+        
+        /* 第二行：图标导航 */
+        .icon-nav {
+            display: flex;
+            justify-content: space-around;
+            padding: 8px 4px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        
+        .icon-nav::-webkit-scrollbar {
+            display: none;
+        }
+        
+        .icon-nav a { 
+            color: white; 
+            text-decoration: none; 
+            padding: 8px 6px;
+            border-radius: 8px;
+            transition: all 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            min-width: 56px;
+            flex-shrink: 0;
+        }
+        
+        .icon-nav a:hover { 
+            background: rgba(255,255,255,0.2); 
+        }
+        
+        .icon-nav a:active {
+            background: rgba(255,255,255,0.3);
+            transform: scale(0.95);
+        }
+        
+        .icon-nav a .nav-icon {
+            font-size: 1.5rem;
+            line-height: 1;
+        }
+        
+        .icon-nav a .nav-text {
+            font-size: 0.625rem;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+        
+        .icon-nav a.active {
+            background: rgba(255,255,255,0.25);
+        }
+        
+        /* ========== 卡片 ========== */
+        .card { 
+            background: white; 
+            border-radius: 12px; 
+            padding: 16px; 
+            margin-bottom: 12px; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            border: 1px solid var(--gray-200);
+        }
+        
+        .card-header { 
+            border-bottom: 1px solid var(--gray-200); 
+            padding-bottom: 12px; 
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        
+        .card-title { 
+            font-size: 1.125rem; 
+            color: var(--gray-900); 
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .card-title .icon {
+            font-size: 1.25rem;
+        }
+        
+        .card-subtitle {
+            color: var(--gray-500);
+            font-size: 0.875rem;
+            margin-top: 2px;
+        }
+        
+        /* ========== 表格 ========== */
+        .table-wrapper {
+            overflow-x: auto;
+            border-radius: 8px;
+            border: 1px solid var(--gray-200);
+            -webkit-overflow-scrolling: touch;
+        }
+        
+        table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            font-size: 0.875rem;
+            min-width: 600px;
+        }
+        
+        th, td { 
+            padding: 10px 12px; 
+            text-align: left; 
+            border-bottom: 1px solid var(--gray-200);
+            white-space: nowrap;
+        }
+        
+        th { 
+            background: var(--gray-50); 
+            font-weight: 600;
+            color: var(--gray-700);
+            font-size: 0.75rem;
+            position: sticky;
+            top: 0;
+        }
+        
+        tr:nth-child(even) { 
+            background: var(--gray-50); 
+        }
+        
+        tr:hover { 
+            background: var(--primary-light); 
+        }
+        
+        tr:last-child td {
+            border-bottom: none;
+        }
+        
+        td {
+            max-width: 150px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        /* 单元格内容超长时横向滚动（移动端） */
+        @media (max-width: 600px) {
+            .table-wrapper {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                position: relative;
+            }
+            .table-wrapper table {
+                min-width: 600px;
+            }
+            td {
+                max-width: none;
+                white-space: nowrap;
+                overflow: visible;
+            }
+        }
+        
+        /* 表格操作按钮 */
+        td .btn-group {
+            display: flex;
+            gap: 4px;
+            flex-wrap: wrap;
+        }
+        
+        td .btn {
+            padding: 4px 8px;
+            font-size: 0.75rem;
+            height: 28px;
+            min-width: auto;
+        }
+        
+        /* ========== 表单 ========== */
+        .form-group { 
+            margin-bottom: 16px; 
+        }
+        
+        .form-group label { 
+            display: block; 
+            margin-bottom: 6px; 
+            font-weight: 500; 
+            color: var(--gray-700);
+            font-size: 0.875rem;
+        }
+        
+        .form-control,
+        input[type="text"],
+        input[type="password"],
+        input[type="email"],
+        input[type="tel"],
+        input[type="number"],
+        input[type="date"],
+        input[type="datetime-local"],
+        select,
+        textarea { 
+            width: 100%; 
+            padding: 12px 14px; 
+            border: 2px solid var(--gray-300); 
+            border-radius: 10px; 
+            font-size: 1rem;
+            color: var(--gray-800);
+            background: white;
+            transition: all 0.2s ease;
+            -webkit-appearance: none;
+            appearance: none;
+            border-radius: 12px;
+        }
+        
+        .form-control:focus,
+        input:focus,
+        select:focus,
+        textarea:focus { 
+            outline: none; 
+            border-color: var(--primary); 
+            box-shadow: 0 0 0 4px rgba(37,99,235,0.1); 
+        }
+        
+        select {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 14px center;
+            padding-right: 40px;
+            cursor: pointer;
+        }
+        
+        textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+        
+        /* ========== 按钮 ========== */
+        .btn { 
+            padding: 12px 20px; 
+            border: none; 
+            border-radius: 12px; 
+            cursor: pointer; 
+            font-size: 0.9375rem; 
+            font-weight: 500;
+            text-decoration: none; 
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        
+        .btn:active {
+            transform: scale(0.97);
+        }
+        
+        .btn-primary { 
+            background: var(--primary); 
+            color: white; 
+        }
+        
+        .btn-primary:hover { 
+            background: var(--primary-dark); 
+        }
+        
+        .btn-success { 
+            background: var(--success); 
+            color: white; 
+        }
+        
+        .btn-danger { 
+            background: var(--danger); 
+            color: white; 
+        }
+        
+        .btn-secondary {
+            background: white;
+            color: var(--gray-700);
+            border: 2px solid var(--gray-300);
+        }
+        
+        .btn-sm { 
+            padding: 8px 14px; 
+            font-size: 0.8125rem;
+            height: 36px;
+        }
+        
+        .form-label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--gray-700);
+        }
+
+        /* ========== 通用工具类 ========== */
+        .flex { display: flex; }
+        .flex-wrap { flex-wrap: wrap; }
+        .gap-1 { gap: 4px; }
+        .gap-2 { gap: 8px; }
+        .gap-3 { gap: 12px; }
+        .items-center { align-items: center; }
+        .justify-between { justify-content: space-between; }
+        
+        .btn-block {
+            width: 100%;
+            display: flex;
+        }
+        
+        /* ========== 首页快捷按钮 ========== */
+        .quick-actions {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+        
+        .quick-btn {
+            padding: 24px 16px;
+            font-size: 1rem;
+            border-radius: 16px;
+            flex-direction: column;
+            gap: 12px;
+            min-width: auto;
+            height: auto;
+            text-align: center;
+        }
+        
+        .quick-btn .icon {
+            font-size: 2.5rem;
+            line-height: 1;
+            display: block;
+        }
+        
+        .quick-btn span:not(.icon) {
+            font-weight: 500;
+        }
+        
+        /* ========== 统计卡片 ========== */
+        .stats { 
+            display: grid; 
+            grid-template-columns: repeat(2, 1fr); 
+            gap: 12px; 
+            margin-bottom: 16px; 
+        }
+        
+        .stat-card { 
+            background: white;
+            padding: 16px; 
+            border-radius: 12px; 
+            border-left: 4px solid var(--primary);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+        
+        .stat-card.success { border-left-color: var(--success); }
+        .stat-card.warning { border-left-color: var(--warning); }
+        .stat-card.danger { border-left-color: var(--danger); }
+        
+        .stat-number { 
+            font-size: 1.5rem; 
+            font-weight: 700;
+            color: var(--gray-900);
+        }
+        
+        .stat-label { 
+            font-size: 0.8125rem; 
+            color: var(--gray-500);
+        }
+        
+        /* ========== 筛选栏 ========== */
+        .filter-bar {
+            background: var(--gray-50);
+            padding: 12px;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        /* 可输入下拉框（select → input + datalist 转换后的外观） */
+        input[list] {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 14px center;
+            padding-right: 40px;
+        }
+        /* 期间快捷按钮条 */
+        .period-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+        .period-pills a,
+        .period-pills span {
+            padding: 6px 14px; border-radius: 999px;
+            font-size: 0.875rem; text-decoration: none;
+            border: 1.5px solid var(--gray-300);
+            color: var(--gray-700); background: #fff;
+            cursor: pointer; transition: all 0.15s ease;
+            display: inline-flex; align-items: center; gap: 4px;
+        }
+        .period-pills a:hover { border-color: var(--primary); color: var(--primary); }
+        .period-pills .current {
+            background: var(--primary); color: #fff; border-color: var(--primary);
+        }
+        
+        .filter-bar .form-group {
+            margin-bottom: 0;
+            flex: 1;
+            min-width: 100%;
+        }
+        
+        /* ========== 分页 ========== */
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 6px;
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid var(--gray-200);
+            flex-wrap: wrap;
+        }
+        
+        .pagination a, .pagination span {
+            padding: 8px 14px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-size: 0.875rem;
+            min-width: 40px;
+            text-align: center;
+            background: white;
+            color: var(--gray-700);
+            border: 1px solid var(--gray-300);
+        }
+        
+        .pagination a:hover {
+            background: var(--primary-light);
+            border-color: var(--primary);
+        }
+        
+        .pagination .current {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        
+        /* ========== 空状态 ========== */
+        .empty-state {
+            text-align: center;
+            padding: 40px 16px;
+            color: var(--gray-400);
+        }
+        
+        .empty-state .icon {
+            font-size: 3rem;
+            margin-bottom: 12px;
+        }
+        
+        /* ========== 状态标签 ========== */
+        .badge {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.6875rem;
+            font-weight: 500;
+            display: inline-block;
+        }
+        
+        .badge-success { background: #d1fae5; color: #065f46; }
+        .badge-warning { background: #fef3c7; color: #92400e; }
+        .badge-danger { background: #fee2e2; color: #991b1b; }
+        
+        /* ========== 金额显示 ========== */
+        .amount {
+            font-weight: 600;
+            color: var(--success);
+        }
+        
+        /* ========== 登录页面 ========== */
+        .login-container {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, var(--primary-light), var(--gray-100));
+            padding: 16px;
+        }
+        
+        .login-box {
+            width: 100%;
+            max-width: 360px;
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+        }
+        
+        .login-logo {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+        
+        .login-logo .icon {
+            font-size: 3rem;
+            margin-bottom: 12px;
+        }
+        
+        .login-logo h1 {
+            font-size: 1.25rem;
+            color: var(--gray-900);
+            font-weight: 700;
+        }
+        
+        .login-logo p {
+            color: var(--gray-500);
+            font-size: 0.875rem;
+            margin-top: 4px;
+        }
+        
+        /* ========== 瀑布流布局 ========== */
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+        }
+        
+        /* ========== 级联选择 ========== */
+        .cascade-group {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        
+        .cascade-group .form-group {
+            flex: 1;
+            min-width: 120px;
+        }
+        
+        /* ========== 打印页面 ========== */
+        @media print {
+            .top-nav, .no-print { display: none !important; }
+            .card { box-shadow: none; border: 1px solid #ddd; }
+        }
+        
+        /* ========== 手机端专项优化 ========== */
+        @media (max-width: 767px) {
+            /* 增大按钮触控区域 */
+            .btn {
+                min-height: 48px;
+                padding: 14px 20px;
+            }
+            
+            /* ========== 移动端表格横向滚动修复 ========== */
+            
+            /* 页面基础：允许内容溢出 */
+            html, body {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                min-width: 320px;  /* 确保最小宽度 */
+            }
+            
+            /* 容器：确保不限制子元素 */
+            .container {
+                overflow: visible;
+                min-width: 0;
+            }
+            
+            /* 表格容器：核心修复 */
+            .table-wrapper {
+                overflow-x: auto !important;
+                overflow-y: hidden;
+                -webkit-overflow-scrolling: touch;
+                touch-action: pan-x pan-y pinch-zoom;
+                display: block;
+                width: 100%;
+                max-width: 100vw;
+                position: relative;
+                /* Safari 修复 */
+                -webkit-transform: translateZ(0);
+                transform: translateZ(0);
+            }
+            
+            /* 表格本身：强制宽度触发滚动 */
+            .table-wrapper table {
+                min-width: 100% !important;
+                width: max-content !important;
+                table-layout: auto;
+            }
+            
+            /* 表格头部 */
+            .table-wrapper th {
+                position: static;
+                padding: 8px 10px;
+                font-size: 0.75rem;
+                min-width: 60px;
+            }
+            
+            /* 表格单元格 */
+            .table-wrapper td {
+                padding: 8px 10px;
+                font-size: 0.875rem;
+                max-width: none;
+                white-space: nowrap;
+                min-width: 60px;
+            }
+            
+            /* 操作按钮 */
+            .table-wrapper td .btn {
+                padding: 6px 10px;
+                font-size: 0.75rem;
+                min-height: 32px;
+            }
+            
+            /* 特定列宽度优化 */
+            .table-wrapper th:nth-child(1),
+            .table-wrapper td:nth-child(1) { min-width: 80px; }  /* 编号 */
+            
+            .table-wrapper th:nth-child(2),
+            .table-wrapper td:nth-child(2) { min-width: 100px; } /* 客户 */
+            
+            .table-wrapper th:nth-child(3),
+            .table-wrapper td:nth-child(3) { min-width: 120px; } /* 货品 */
+            
+            .table-wrapper th:nth-child(4),
+            .table-wrapper td:nth-child(4) { min-width: 80px; }  /* 重量/数量 */
+            
+            .table-wrapper th:nth-child(5),
+            .table-wrapper td:nth-child(5) { min-width: 90px; }  /* 日期 */
+            
+            .table-wrapper th:nth-child(6),
+            .table-wrapper td:nth-child(6) { min-width: 100px; } /* 操作 */
+            
+            /* 表格横向滚动提示 */
+            .table-wrapper::after {
+                content: '← 左右滑动 →';
+                display: block;
+                text-align: center;
+                font-size: 0.75rem;
+                color: var(--gray-400);
+                padding: 6px 0;
+            }
+            
+            /* 分页按钮加大 */
+            .pagination a, .pagination span {
+                min-width: 44px;
+                min-height: 44px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            
+            /* 功能菜单按钮在手机上加大 */
+            .portal-menu-grid {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: 12px !important;
+            }
+            
+            .portal-menu-grid .btn {
+                padding: 20px 12px;
+                min-height: 80px;
+                font-size: 0.875rem;
+                flex-direction: column;
+                gap: 8px;
+            }
+            
+            .portal-menu-grid .btn .icon {
+                font-size: 2rem;
+            }
+            
+            /* 预警页面卡片加大 */
+            .warning-card {
+                padding: 16px;
+                margin-bottom: 12px;
+            }
+            
+            /* 表单输入框加大 */
+            .form-control, input, select, textarea {
+                min-height: 48px;
+                font-size: 16px !important; /* 防止 iOS 缩放 */
+            }
+        }
+        
+        /* ========== 平板适配 ========== */
+        @media (min-width: 768px) {
+            .container { padding: 20px; }
+            
+            .nav-header {
+                padding: 10px 20px;
+            }
+            
+            .icon-nav {
+                padding: 8px 16px;
+                justify-content: center;
+                gap: 8px;
+            }
+            
+            .icon-nav a {
+                padding: 10px 16px;
+                min-width: 72px;
+            }
+            
+            .icon-nav a .nav-icon {
+                font-size: 1.5rem;
+            }
+            
+            .icon-nav a .nav-text {
+                font-size: 0.75rem;
+            }
+            
+            .nav-user .username {
+                max-width: none;
+                font-size: 0.875rem;
+            }
+            
+            .card { padding: 20px; margin-bottom: 16px; }
+            .card-title { font-size: 1.25rem; }
+            
+            table { min-width: auto; }
+            th, td { padding: 12px 16px; font-size: 0.875rem; }
+            td { max-width: none; }
+            
+            .quick-actions {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 20px;
+            }
+            
+            .quick-btn {
+                padding: 32px 24px;
+                font-size: 1.125rem;
+            }
+            
+            .quick-btn .icon {
+                font-size: 3rem;
+            }
+            
+            .stats {
+                grid-template-columns: repeat(4, 1fr);
+            }
+            
+            .stat-number { font-size: 1.75rem; }
+            
+            .filter-bar .form-group {
+                min-width: 180px;
+            }
+            
+            .cascade-group .form-group {
+                min-width: 200px;
+            }
+            
+            .login-box {
+                padding: 32px;
+                max-width: 400px;
+            }
+        }
+        
+        /* ========== 桌面适配 ========== */
+        @media (min-width: 1024px) {
+            .container { padding: 24px; }
+            
+            .icon-nav a {
+                min-width: 80px;
+                padding: 12px 20px;
+            }
+            
+            .icon-nav a .nav-icon {
+                font-size: 1.75rem;
+            }
+            
+            .card { padding: 24px; margin-bottom: 20px; }
+            
+            .quick-btn {
+                padding: 40px 32px;
+            }
+            
+            .quick-btn .icon {
+                font-size: 3.5rem;
+            }
+            
+            .stats {
+                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            }
+            
+            .stat-number { font-size: 2rem; }
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% if request.session.operator_username %}
+    <!-- 顶部导航栏 -->
+    <div class="top-nav">
+        <div class="top-nav-inner">
+            <!-- 第一行：品牌 + 用户 -->
+            <div class="nav-header">
+                <div class="nav-brand">
+                    <span class="icon">❄️</span>
+                    <span>御海冷库</span>
+                </div>
+                
+                <div class="nav-user">
+                    <span class="username">{{ request.session.operator_username }}</span>
+                    <a href="{% url 'logout' %}" class="logout-btn">退出</a>
+                </div>
+            </div>
+            
+            <!-- 第二行：图标导航 -->
+            <nav class="icon-nav">
+                <a href="{% url 'home' %}">
+                    <span class="nav-icon">🏠</span>
+                    <span class="nav-text">首页</span>
+                </a>
+                <a href="{% url 'customer_list' %}">
+                    <span class="nav-icon">👥</span>
+                    <span class="nav-text">客户</span>
+                </a>
+                <a href="{% url 'stock_in_list' %}">
+                    <span class="nav-icon">📥</span>
+                    <span class="nav-text">入库</span>
+                </a>
+                <a href="{% url 'stock_out_list' %}">
+                    <span class="nav-icon">📤</span>
+                    <span class="nav-text">出库</span>
+                </a>
+                <a href="{% url 'inventory_list' %}">
+                    <span class="nav-icon">📦</span>
+                    <span class="nav-text">库存</span>
+                </a>
+                <a href="{% url 'expiry_warning' %}">
+                    <span class="nav-icon">⚠️</span>
+                    <span class="nav-text">预警</span>
+                </a>
+                <a href="{% url 'fee_statistics' %}">
+                    <span class="nav-icon">💰</span>
+                    <span class="nav-text">费用</span>
+                </a>
+                <a href="/system/status/">
+                    <span class="nav-icon">⚙️</span>
+                    <span class="nav-text">系统</span>
+                </a>
+                <a href="/operators/">
+                    <span class="nav-icon">🔧</span>
+                    <span class="nav-text">管理员</span>
+                </a>
+                {% if request.session.operator_role == 'admin' %}
+                <a href="/fee-rules/">
+                    <span class="nav-icon">📋</span>
+                    <span class="nav-text">计费规则</span>
+                </a>
+                {% endif %}
+            </nav>
+        </div>
+    </div>
+    {% elif request.session.portal_customer_id %}
+    <!-- 客户 Portal 顶部导航栏 -->
+    <div class="top-nav">
+        <div class="top-nav-inner">
+            <div class="nav-header">
+                <div class="nav-brand">
+                    <span class="icon">❄️</span>
+                    <span>御海冷库</span>
+                    <span style="font-size:0.75rem; opacity:0.8; margin-left:4px;">(客户)</span>
+                </div>
+                <div class="nav-user">
+                    <span class="username">{{ request.session.portal_customer_name }}</span>
+                    <a href="{% url 'portal_logout' %}" class="logout-btn">退出</a>
+                </div>
+            </div>
+            <nav class="icon-nav">
+                <a href="{% url 'portal_index' %}">
+                    <span class="nav-icon">🏠</span>
+                    <span class="nav-text">首页</span>
+                </a>
+                <a href="{% url 'portal_inventory' %}">
+                    <span class="nav-icon">📦</span>
+                    <span class="nav-text">库存</span>
+                </a>
+                <a href="{% url 'portal_stock_in' %}">
+                    <span class="nav-icon">📥</span>
+                    <span class="nav-text">入库</span>
+                </a>
+                <a href="{% url 'portal_stock_out' %}">
+                    <span class="nav-icon">📤</span>
+                    <span class="nav-text">出库</span>
+                </a>
+                <a href="{% url 'portal_fee' %}">
+                    <span class="nav-icon">💰</span>
+                    <span class="nav-text">费用</span>
+                </a>
+                <a href="{% url 'portal_statement' %}">
+                    <span class="nav-icon">📄</span>
+                    <span class="nav-text">对账</span>
+                </a>
+                <a href="{% url 'portal_expiry' %}">
+                    <span class="nav-icon">⚠️</span>
+                    <span class="nav-text">临期</span>
+                </a>
+            </nav>
+        </div>
+    </div>
+    {% endif %}
+    
+    <div class="container">
+        {% block content %}{% endblock %}
+    </div>
+    
+    <script>
+        // 自动退出检测
+        {% if request.session.operator_username %}
+        (function() {
+            let lastActivity = Date.now();
+            const WARNING_TIME = 27 * 60 * 1000;
+            const LOGOUT_TIME = 30 * 60 * 1000;
+            let warningShown = false;
+            
+            function updateActivity() {
+                lastActivity = Date.now();
+                warningShown = false;
+            }
+            
+            document.addEventListener('click', updateActivity);
+            document.addEventListener('keypress', updateActivity);
+            document.addEventListener('mousemove', updateActivity);
+            document.addEventListener('scroll', updateActivity);
+            
+            setInterval(function() {
+                const inactive = Date.now() - lastActivity;
+                
+                if (inactive >= LOGOUT_TIME) {
+                    alert('⏰ 您已超过30分钟未操作，系统将自动退出');
+                    window.location.href = '{% url "logout" %}';
+                } else if (inactive >= WARNING_TIME && !warningShown) {
+                    warningShown = true;
+                    const remaining = Math.ceil((LOGOUT_TIME - inactive) / 60000);
+                    alert('⚠️ 您已' + (WARNING_TIME/60000) + '分钟未操作，' + remaining + '分钟后将自动退出');
+                }
+            }, 10000);
+        })();
+        {% endif %}
+        
+        // ============================================
+        // 移动端表格横向滑动增强
+        // ============================================
+        (function() {
+            // 检测是否为触摸设备
+            var isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+            if (!isTouch) return;
+            
+            function initTableScroll() {
+                var wrappers = document.querySelectorAll('.table-wrapper');
+                
+                wrappers.forEach(function(wrapper) {
+                    var startX = 0;
+                    var scrollLeft = 0;
+                    var isDown = false;
+                    
+                    // 触摸滑动
+                    wrapper.addEventListener('touchstart', function(e) {
+                        startX = e.touches[0].pageX;
+                        scrollLeft = wrapper.scrollLeft;
+                    }, { passive: true });
+                    
+                    wrapper.addEventListener('touchmove', function(e) {
+                        var x = e.touches[0].pageX;
+                        var walk = (startX - x); // 自然滑动方向
+                        wrapper.scrollLeft = scrollLeft + walk;
+                    }, { passive: true });
+                    
+                    // 鼠标拖动（桌面端测试用）
+                    wrapper.addEventListener('mousedown', function(e) {
+                        isDown = true;
+                        startX = e.pageX;
+                        scrollLeft = wrapper.scrollLeft;
+                        wrapper.style.cursor = 'grabbing';
+                    });
+                    
+                    wrapper.addEventListener('mousemove', function(e) {
+                        if (!isDown) return;
+                        e.preventDefault();
+                        var x = e.pageX;
+                        var walk = (startX - x);
+                        wrapper.scrollLeft = scrollLeft + walk;
+                    });
+                    
+                    wrapper.addEventListener('mouseup', function() {
+                        isDown = false;
+                        wrapper.style.cursor = '';
+                    });
+                    
+                    wrapper.addEventListener('mouseleave', function() {
+                        isDown = false;
+                        wrapper.style.cursor = '';
+                    });
+                });
+            }
+            
+            // 初始化
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initTableScroll);
+            } else {
+                initTableScroll();
+            }
+        })();
+    </script>
+    {% block extra_js %}{% endblock %}
+    <!--
+    ================== iOS ITP Cookie 修复说明 ==================
+    微信 iOS 浏览器会拦截 HTTP Session Cookie，导致登录后无法保持会话。
+    本脚本：
+    1. 从 URL 参数 ?sid=xxx 保存 session_id 到 localStorage
+    2. 所有链接点击自动附加 sid=xxx 参数
+    3. 所有表单提交自动附加 sid=xxx 隐藏字段
+    ==============================================================
+    -->
+    <script>
+    (function() {
+        var SID_KEY = '_yuhai_sid';
+
+        // 1. 从 URL 取 sid 并保存到 localStorage
+        function saveSidFromUrl() {
+            var params = new URLSearchParams(window.location.search);
+            var sid = params.get('sid');
+            if (sid) {
+                try { localStorage.setItem(SID_KEY, sid); } catch(e) {}
+                // 清理 URL 中的 sid 参数（更美观），仅第一次
+                if (!sessionStorage.getItem('_sid_cleaned')) {
+                    params.delete('sid');
+                    var newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+                    history.replaceState(null, '', newUrl);
+                    sessionStorage.setItem('_sid_cleaned', '1');
+                }
+            }
+        }
+
+        // 2. 从 localStorage 取 sid（页面加载时自动调用）
+        function ensureSidOnLinks() {
+            var sid = null;
+            try { sid = localStorage.getItem(SID_KEY); } catch(e) {}
+            if (!sid) return;
+
+            // 给所有链接附加 sid
+            document.querySelectorAll('a[href]').forEach(function(a) {
+                if (a.href && !a.href.startsWith('javascript') && !a.href.startsWith('#')) {
+                    try {
+                        var url = new URL(a.href);
+                        if (!url.searchParams.has('sid')) {
+                            url.searchParams.set('sid', sid);
+                            a.href = url.toString();
+                        }
+                    } catch(e) {}
+                }
+            });
+
+            // 给所有表单附加 sid 隐藏字段
+            document.querySelectorAll('form').forEach(function(form) {
+                var hasSid = form.querySelector('input[name="sid"]');
+                if (!hasSid) {
+                    var input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'sid';
+                    input.value = sid;
+                    form.appendChild(input);
+                }
+            });
+        }
+
+        // 初始化
+        saveSidFromUrl();
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', ensureSidOnLinks);
+        } else {
+            ensureSidOnLinks();
+        }
+    })();
+    </script>
+    <script>
+    // ============================================================
+    // 可输入下拉框（select → input + datalist）
+    // 目标：用户既能从下拉列表选，也能直接输入任意文本（自由搜索/模糊匹配）。
+    // 兼容性：把原 select 的 value / innerHTML / options / selectedIndex 全部
+    //         桥接到新 input，旧 change listener 和动态填充代码无需修改。
+    // 用法：  <select class="selectable-convertible" ...>...</select>
+    //         不带这个 class 的 select 保持原生（避免破坏深度级联场景）。
+    // ============================================================
+    (function() {
+        function convertOne(select) {
+            // 2026-09-11 移动端修复：
+            // HTML5 <datalist> 在 iOS Safari / Android Chrome 上没有下拉箭头，
+            // 点了输入框只做文本编辑，候选列表根本出不来（浏览器硬限制）。
+            // 策略：检测"触屏优先、无悬停"设备 → 保留原生 <select>；
+            //       其余（桌面 + 触屏笔记本）继续用转换器（方便粘贴搜索客户名）。
+            try {
+                if (window.matchMedia &&
+                    window.matchMedia("(hover:none) and (pointer:coarse)").matches) {
+                    select.dataset._mobKeep = "1";
+                    return;
+                }
+            } catch (e) { /* 老浏览器 fallback，忽略 */ }
+            if (select.dataset._conv) return;
+            select.dataset._conv = '1';
+            var parent = select.parentElement;
+            if (!parent) return;
+            // 收集初始 options（value 提交用，text 显示用）
+            var initialOptions = [];
+            var placeholder = '';
+            Array.prototype.slice.call(select.options || []).forEach(function(o) {
+                initialOptions.push({ value: o.value, text: o.text });
+                if (!o.value && o.text) placeholder = o.text;
+            });
+
+            // 建 datalist —— 显示/匹配用 TEXT（名字），不用 value（id）
+            var dl = document.createElement('datalist');
+            dl.id = 'dl_' + (select.name || 'sel') + '_' + Math.random().toString(36).slice(2,8);
+
+            function pushOption(text) {
+                if (!text) return;
+                var no = document.createElement('option');
+                no.value = text;
+                dl.appendChild(no);
+            }
+            function rebuildFromString(html) {
+                dl.innerHTML = '';
+                var tmp = document.createElement('div');
+                tmp.innerHTML = html;
+                Array.prototype.slice.call(tmp.querySelectorAll('option')).forEach(function(o) {
+                    pushOption((o.textContent || '').trim());
+                });
+            }
+            function rebuildFromArray(arr) {
+                dl.innerHTML = '';
+                (arr || []).forEach(function(item) {
+                    pushOption((item && (item.text || item.label) || '').trim());
+                });
+            }
+            rebuildFromString(select.innerHTML);
+
+            // Input 元素
+            var input = document.createElement('input');
+            input.type = 'text';
+            input.setAttribute('list', dl.id);
+            if (select.name) input.name = select.name;
+            // 注意：不给 input 复制 select.id —— getElementById 仍返回原 select（已 shim）
+            if (select.className) input.className = select.className;
+            input.required = select.required ? true : false;
+            if (placeholder) input.placeholder = placeholder;
+            // 初始值：select 原 value 是 id，转成对应文本让输入框显示名字
+            if (select.value) {
+                var matched = initialOptions.find(function(o){ return String(o.value) === String(select.value); });
+                input.value = matched ? (matched.text || matched.value) : select.value;
+            }
+            // 迁移 dataset
+            for (var k in select.dataset) {
+                if (Object.prototype.hasOwnProperty.call(select.dataset, k) && k !== '_conv') {
+                    input.dataset[k] = select.dataset[k];
+                }
+            }
+
+            // 事件桥：input 上的 input/change  → select 上派发
+            input.addEventListener('input', function(e) {
+                select.value = e.target.value;
+                select.dispatchEvent(new Event('input', {bubbles:true}));
+            });
+            input.addEventListener('change', function(e) {
+                select.value = e.target.value;
+                select.dispatchEvent(new Event('change', {bubbles:true}));
+            });
+            input.addEventListener('blur', function() {
+                select.dispatchEvent(new Event('change', {bubbles:true}));
+            });
+            input.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    select.dispatchEvent(new Event('change', {bubbles:true}));
+                }
+                if (e.key === 'Escape') {
+                    input.value = ''; select.value = '';
+                    select.dispatchEvent(new Event('change', {bubbles:true}));
+                }
+            });
+
+            // 插入：input + datalist 放在 select 之前；select 隐藏但保留 DOM 位置
+            //   （避免破坏 document.querySelector 和 getElementById 的旧引用）
+            //   同时把 select 的 name 改成内部名，避免表单里 name 重复导致双提交。
+            parent.insertBefore(input, select);
+            parent.insertBefore(dl, select);
+            select.removeAttribute('name');   // 隐藏 select 不参与表单提交，避免 name 重复
+            select.style.display = 'none';
+            select.style.position = 'absolute';
+            select.style.left = '-9999px';
+            select.style.width = '0';
+            select.style.height = '0';
+            select.style.overflow = 'hidden';
+            select.setAttribute('aria-hidden', 'true');
+
+            // ============ 兼容 shim：让 select 继续支持旧 API ============
+            // .value
+            Object.defineProperty(select, 'value', {
+                configurable: true,
+                get: function(){ return input.value; },
+                set: function(v){ input.value = (v == null ? '' : v); }
+            });
+            // .innerHTML
+            Object.defineProperty(select, 'innerHTML', {
+                configurable: true,
+                get: function(){ return dl.innerHTML; },
+                set: function(v){
+                    if (typeof v === 'string') rebuildFromString(v);
+                    else if (Array.isArray(v)) rebuildFromArray(v);
+                }
+            });
+            // .options
+            Object.defineProperty(select, 'options', {
+                configurable: true,
+                get: function(){
+                    var list = Array.prototype.slice.call(dl.querySelectorAll('option'));
+                    list.item = function(i){ return list[i]; };
+                    list.length = list.length;  // 显式
+                    list.forEach = function(fn){ list.forEach(fn); };
+                    list.add = function(o){ dl.appendChild(o); };
+                    list.selectedIndex = list.findIndex(function(o){return o.value===input.value;});
+                    return list;
+                }
+            });
+            // .selectedIndex
+            Object.defineProperty(select, 'selectedIndex', {
+                configurable: true,
+                get: function(){
+                    var list = dl.querySelectorAll('option');
+                    for (var i=0;i<list.length;i++) if (list[i].value === input.value) return i;
+                    return -1;
+                },
+                set: function(i){ var o = dl.querySelectorAll('option')[i]; if (o) input.value = o.value; }
+            });
+            // .disabled
+            Object.defineProperty(select, 'disabled', {
+                configurable: true,
+                get: function(){ return input.disabled; },
+                set: function(v){ input.disabled = !!v; }
+            });
+            // .placeholder 兼容
+            Object.defineProperty(select, 'placeholder', {
+                configurable: true,
+                get: function(){ return input.placeholder || ''; },
+                set: function(v){ input.placeholder = v || ''; }
+            });
+        }
+
+        function convertAll(root) {
+            root.querySelectorAll('select.selectable-convertible').forEach(convertOne);
+        }
+        window.convertEditableSelects = convertAll;
+
+        // 自动执行
+        function run() {
+            convertAll(document);
+            // MutationObserver：监听动态插入的 selectable-convertible select，自动转换
+            try {
+                var mo = new MutationObserver(function(mut) {
+                    mut.forEach(function(m) {
+                        if (m.addedNodes) m.addedNodes.forEach(function(n) {
+                            if (n.nodeType === 1) {
+                                if (n.matches && n.matches('select.selectable-convertible')) convertOne(n);
+                                else if (n.querySelectorAll) {
+                                    n.querySelectorAll('select.selectable-convertible').forEach(convertOne);
+                                }
+                            }
+                        });
+                    });
+                });
+                mo.observe(document.body, {childList:true, subtree:true});
+            } catch(e){}
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+        else run();
+    })();
+    </script>
+    <script>
+    // 禁用所有 number 输入框的滚轮改值行为，只能键盘输入
+    document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('wheel', function(e) {
+            if (e.target.type === 'number') {
+                e.target.blur();
+            }
+        }, { passive: true });
+    });
+    </script>
+</body>
+</html>

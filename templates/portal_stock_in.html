@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+
+{% block title %}入库记录 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card-header">
+    <h2 class="card-title">📥 我的入库记录</h2>
+    <a href="{% url 'portal_index' %}" class="btn btn-sm" style="margin-top: 10px;">返回首页</a>
+</div>
+
+{% if records %}
+<div class="table-wrapper">
+<table>
+    <tr>
+        <th>单据号</th>
+        <th>货品</th>
+        <th>数量</th>
+        <th>库区-库房</th>
+        <th>入库日期</th>
+    </tr>
+    {% for r in records %}
+    <tr>
+        <td>RK{{ r.id|stringformat:"04d" }}</td>
+        <td>{{ r.product_name }} {{ r.product_spec }}</td>
+        <td>{{ r.quantity }}{{ r.product_unit }}</td>
+        <td>{{ r.warehouse_area }}-{{ r.warehouse_room }}</td>
+        <td>{{ r.in_date|default:r.created_at|slice:":10" }}</td>
+    </tr>
+    {% endfor %}
+</table>
+</div>
+{% else %}
+<p style="text-align: center; color: #999; padding: 40px;">暂无入库记录</p>
+{% endif %}
+{% endblock %}

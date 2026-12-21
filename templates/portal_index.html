@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+
+{% block title %}客户自助 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div style="text-align: center; margin-bottom: 30px;">
+    <h2>欢迎，{{ customer_name }}！</h2>
+    <p style="color: #666;">以下是您的库存概览</p>
+</div>
+
+<div class="stats">
+    <div class="stat-card">
+        <div class="stat-number">{{ inventory_count }}</div>
+        <div class="stat-label">当前库存</div>
+    </div>
+    <div class="stat-card success">
+        <div class="stat-number">{{ stock_in_count }}</div>
+        <div class="stat-label">入库记录</div>
+    </div>
+    <div class="stat-card warning">
+        <div class="stat-number">{{ stock_out_count }}</div>
+        <div class="stat-label">出库记录</div>
+    </div>
+    <div class="stat-card danger">
+        <div class="stat-number">{{ warning_count }}</div>
+        <div class="stat-label">临期预警</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">📋 功能菜单</h3>
+    </div>
+    <div class="portal-menu-grid" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px;">
+        <a href="{% url 'portal_inventory' %}" class="btn btn-primary">
+            <span style="font-size:2rem;">📦</span>
+            <span>查看库存</span>
+        </a>
+        <a href="{% url 'portal_stock_in' %}" class="btn btn-success">
+            <span style="font-size:2rem;">📥</span>
+            <span>入库记录</span>
+        </a>
+        <a href="{% url 'portal_stock_out' %}" class="btn btn-success">
+            <span style="font-size:2rem;">📤</span>
+            <span>出库记录</span>
+        </a>
+        <a href="{% url 'portal_fee' %}" class="btn btn-primary">
+            <span style="font-size:2rem;">💰</span>
+            <span>费用明细</span>
+        </a>
+        <a href="{% url 'portal_statement' %}" class="btn btn-primary">
+            <span style="font-size:2rem;">📄</span>
+            <span>对账单</span>
+        </a>
+        <a href="{% url 'portal_expiry' %}" class="btn btn-danger">
+            <span style="font-size:2rem;">⚠️</span>
+            <span>临期物品</span>
+        </a>
+        <a href="{% url 'portal_logout' %}" class="btn" style="background:#9ca3af; color:white; grid-column: 1 / -1;">
+            <span style="font-size:2rem;">🚪</span>
+            <span>退出登录</span>
+        </a>
+    </div>
+</div>
+{% endblock %}

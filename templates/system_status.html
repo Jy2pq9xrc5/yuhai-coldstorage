@@ -1,0 +1,177 @@
+{% extends 'base.html' %}
+
+{% block title %}系统状态 - 冷库管理系统{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+
+{% if status.warnings %}
+<div class="card" style="background: #fef9c3; border-color: var(--warning);">
+    <div style="display:flex; align-items:center; gap:8px; margin-bottom: 10px;">
+        <span style="font-size:1.2rem;">⚠️</span>
+        <h3 style="color: #92400e; margin:0;">系统警告</h3>
+    </div>
+    <ul style="color: #92400e; margin:0; padding-left: 20px;">
+        {% for warning in status.warnings %}
+        <li>{{ warning }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<!-- 统计卡片 -->
+<div class="card-grid" style="margin-bottom: 20px; --cols: 3;">
+    <div class="stat-mini-card">
+        <span class="stat-mini-icon">💾</span>
+        <div>
+            <div class="stat-mini-value" style="color: var(--primary);">{{ status.backups.total }}</div>
+            <div class="stat-mini-label">总备份数</div>
+        </div>
+        <a href="{% url 'backup_list' %}" class="btn btn-sm btn-secondary" style="margin-left:auto;">查看</a>
+    </div>
+
+    <div class="stat-mini-card">
+        <span class="stat-mini-icon">📦</span>
+        <div>
+            <div class="stat-mini-value" style="color: var(--success);">{{ status.archives.total }}</div>
+            <div class="stat-mini-label">总归档数</div>
+        </div>
+        <a href="{% url 'archive_list' %}" class="btn btn-sm btn-secondary" style="margin-left:auto;">查看</a>
+    </div>
+
+    <div class="stat-mini-card">
+        <span class="stat-mini-icon">📝</span>
+        <div>
+            <div class="stat-mini-value" style="color: var(--warning);">{{ status.logs.total_files }}</div>
+            <div class="stat-mini-label">日志文件 · 本月 {{ status.logs.current_month_size_mb }} MB</div>
+        </div>
+        <a href="{% url 'operation_logs' %}" class="btn btn-sm btn-secondary" style="margin-left:auto;">查看</a>
+    </div>
+</div>
+
+<!-- 数据文件表格 -->
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">📁 数据文件状态</h2>
+    </div>
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>文件名</th>
+                    <th style="text-align:center;">记录数</th>
+                    <th style="text-align:right;">大小</th>
+                    <th style="text-align:center;">状态</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for filename, info in status.data_files.items %}
+                <tr>
+                    <td style="font-family: monospace; font-size: 13px;">{{ filename }}</td>
+                    <td style="text-align:center;">{{ info.records }}</td>
+                    <td style="text-align:right; white-space:nowrap;">{{ info.size_mb }} MB</td>
+                    <td style="text-align:center;">
+                        {% if info.size_mb > 10 %}
+                        <span class="status-badge danger">⚠️ 过大</span>
+                        {% else %}
+                        <span class="status-badge success">✅ 正常</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+                <tr style="background: var(--gray-50); font-weight: 600;">
+                    <td>合计</td>
+                    <td style="text-align:center;">—</td>
+                    <td style="text-align:right; white-space:nowrap;">{{ status.total_size_mb }} MB</td>
+                    <td></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 快捷操作 -->
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">🔧 快捷操作</h2>
+    </div>
+    <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
+        <button onclick="createBackup()" class="btn btn-primary">💾 立即备份</button>
+        <button onclick="runMaintenance()" class="btn btn-success">🔧 运行维护</button>
+    </div>
+    <p style="color: var(--gray-400); font-size: 13px; margin: 0;">
+        上次更新: {{ status.timestamp }}
+    </p>
+</div>
+
+<style>
+/* 统计迷你卡片 */
+.stat-mini-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: white;
+    border: 1px solid var(--gray-200);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+.stat-mini-icon { font-size: 1.5rem; }
+.stat-mini-value { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+.stat-mini-label { font-size: 12px; color: var(--gray-500); margin-top: 2px; }
+
+/* 状态徽章 */
+.status-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 500;
+}
+.status-badge.success { background: #d1fae5; color: #065f46; }
+.status-badge.danger  { background: #fee2e2; color: #991b1b; }
+
+@media (max-width: 768px) {
+    .card-grid { grid-template-columns: 1fr !important; }
+    .stat-mini-card { padding: 12px; }
+}
+</style>
+
+<script>
+function createBackup() {
+    if (!confirm('确定要创建数据备份吗？')) return;
+    fetch('/api/system/backup/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || ''
+        },
+        body: JSON.stringify({type: 'manual', description: '手动备份'})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            alert('✅ 备份创建成功！');
+            location.reload();
+        } else {
+            alert('❌ 备份失败：' + data.error);
+        }
+    });
+}
+
+function runMaintenance() {
+    if (!confirm('确定要运行系统维护吗？')) return;
+    fetch('/api/system/maintenance/', {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || ''
+        }
+    })
+    .then(r => r.json())
+    .then(data => {
+        alert('✅ 维护任务执行完成！');
+        location.reload();
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+
+{% block title %}登录 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="login-container">
+    <div class="login-box">
+        <div class="login-logo">
+            <div class="icon">❄️</div>
+            <h1>御海冷库管理系统</h1>
+            <p>专业冷库仓储管理平台</p>
+        </div>
+        
+        {% if error %}
+        <div style="background: #fee2e2; border: 1px solid #fecaca; padding: 16px; border-radius: 10px; margin-bottom: 24px; color: #991b1b; display: flex; align-items: center; gap: 10px; justify-content: center;">
+            <span>⚠️</span>
+            <span>{{ error }}</span>
+        </div>
+        {% endif %}
+        
+        <form method="post">
+            {% csrf_token %}
+            
+            <div class="form-group" style="text-align: left;">
+                <label>👤 用户名</label>
+                <input type="text" name="account" class="form-control" placeholder="请输入用户名" required>
+            </div>
+            
+            <div class="form-group" style="text-align: left;">
+                <label>🔒 密码</label>
+                <input type="password" name="password" class="form-control" placeholder="请输入密码" required>
+            </div>
+            
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 8px; height: 52px; font-size: 16px;">
+                <span>🔐</span>
+                <span>登录系统</span>
+            </button>
+        </form>
+        
+        <div style="margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--gray-200); text-align: center;">
+            <a href="{% url 'portal_login' %}" style="color: var(--primary); text-decoration: none; font-size: 14px;">
+                👤 客户自助查询入口 →
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

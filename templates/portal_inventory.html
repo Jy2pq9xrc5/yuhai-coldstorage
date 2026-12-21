@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+
+{% block title %}我的库存 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card-header">
+    <h2 class="card-title">📦 我的库存</h2>
+    <a href="{% url 'portal_index' %}" class="btn btn-sm" style="margin-top: 10px;">返回首页</a>
+</div>
+
+{% if inventory %}
+<div class="table-wrapper">
+<table>
+    <tr>
+        <th>货品</th>
+        <th>规格</th>
+        <th>单位</th>
+        <th>数量</th>
+        <th>库区-库房</th>
+        <th>批次</th>
+        <th>到期日</th>
+    </tr>
+    {% for i in inventory %}
+    <tr>
+        <td>{{ i.product_name }}</td>
+        <td>{{ i.product_spec }}</td>
+        <td>{{ i.product_unit }}</td>
+        <td><strong>{{ i.quantity }}</strong></td>
+        <td>{{ i.warehouse_area }}-{{ i.warehouse_room }}</td>
+        <td>{{ i.batch }}</td>
+        <td>{% if i.expiry_date %}{{ i.expiry_date }}{% else %}无{% endif %}</td>
+    </tr>
+    {% endfor %}
+</table>
+</div>
+{% else %}
+<p style="text-align: center; color: #999; padding: 40px;">暂无库存数据</p>
+{% endif %}
+{% endblock %}

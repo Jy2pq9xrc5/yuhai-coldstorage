@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+
+{% block title %}客户管理 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">👥 客户管理</h2>
+            <p class="card-subtitle">共 {{ customers|length }} 位客户</p>
+        </div>
+        <a href="{% url 'customer_add' %}" class="btn btn-success btn-sm">
+            <span>➕</span>
+            <span>添加</span>
+        </a>
+    </div>
+    
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>客户</th>
+                    <th>联系方式</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in customers %}
+                <tr>
+                    <td>
+                        <strong>{{ c.name }}</strong>
+                        <br><small class="text-muted">{{ c.address|default:"无地址" }}</small>
+                    </td>
+                    <td>
+                        <a href="tel:{{ c.phone }}" style="color: var(--primary);">📞 {{ c.phone }}</a>
+                    </td>
+                    <td>
+                        <div class="btn-group">
+                            {% if operator_role %}
+                            <a href="{% url 'customer_edit' c.id %}" class="btn btn-sm" style="background: #f59e0b; color: white;">✏️</a>
+                            <button onclick="deleteCustomer({{ c.id }})" class="btn btn-sm btn-danger">🗑️</button>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="3">
+                        <div class="empty-state">
+                            <div class="icon">👤</div>
+                            <p>暂无客户数据</p>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.text-muted { color: var(--gray-500); font-size: 0.75rem; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function deleteCustomer(id) {
+    if (!confirm('确定删除此客户？相关数据将一并删除！')) return;
+    
+    var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || 
+                    document.cookie.match(/csrftoken=([^;]+)/)?.[1];
+    
+    fetch('/customers/' + id + '/delete/', {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': csrfToken || '',
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(function(res) { 
+        if (res.redirected || res.status === 302 || res.status === 301) {
+            alert('登录已过期');
+            window.location.href = '/login/';
+            return;
+        }
+        const contentType = res.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+            return res.json();
+        }
+        return res.text().then(function(text) {
+            throw new Error('服务器响应异常');
+        });
+    })
+    .then(function(data) {
+        if (!data) return;
+        if (data.status === 'success') {
+            alert('删除成功');
+            location.reload();
+        } else {
+            alert('删除失败：' + (data.message || ''));
+        }
+    })
+    .catch(function(err) { 
+        alert('删除失败：' + err.message);
+    });
+}
+</script>
+{% endblock %}

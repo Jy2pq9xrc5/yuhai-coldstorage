@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+
+{% block title %}库存查询 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">📦 库存查询</h2>
+            <p class="card-subtitle">共 {{ total_records }} 条记录</p>
+        </div>
+    </div>
+    
+    <!-- 筛选表单 -->
+    <form method="get" class="filter-bar">
+        <div class="form-group">
+            <label>客户</label>
+            <select name="customer_id" class="form-control selectable-convertible">
+                <option value="">全部</option>
+                {% for c in customers %}
+                <option value="{{ c.id }}" {% if filter_customer_id == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>库区</label>
+            <select name="area" class="form-control selectable-convertible">
+                <option value="">全部</option>
+                {% for area in areas %}
+                <option value="{{ area }}" {% if filter_area == area %}selected{% endif %}>{{ area }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>货品</label>
+            <input type="text" name="product_name" class="form-control" list="productDl" placeholder="可搜索/输入" value="{{ filter_product_name }}">
+            <datalist id="productDl">
+                {% for n in inv_product_names %}
+                <option value="{{ n }}"></option>
+                {% endfor %}
+            </datalist>
+        </div>
+        <!-- 时间维度：自定义日期 + 快捷（当月/上月/当季） -->
+        <div class="form-group" style="flex: 2; min-width: 100%;">
+            <label>时间维度 <small style="color:#888;font-weight:normal;">（按入库日期）</small></label>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                <input type="date" name="start_date" class="form-control" style="flex:1; min-width:120px;" value="{{ start_date|default:'' }}" placeholder="开始日期">
+                <input type="date" name="end_date" class="form-control" style="flex:1; min-width:120px;" value="{{ end_date|default:'' }}" placeholder="结束日期">
+                <span class="period-pills" style="flex-shrink:0;">
+                    <a href="?period=%E6%9C%AC%E6%9C%88&amp;customer_id={{ filter_customer_id }}&amp;area={{ filter_area|urlencode }}&amp;product_name={{ filter_product_name|urlencode }}"
+                       {% if period == '本月' and not start_date %}class="current"{% endif %}>当月</a>
+                    <a href="?period=%E4%B8%8A%E6%9C%88&amp;customer_id={{ filter_customer_id }}&amp;area={{ filter_area|urlencode }}&amp;product_name={{ filter_product_name|urlencode }}"
+                       {% if period == '上月' and not start_date %}class="current"{% endif %}>上月</a>
+                </span>
+            </div>
+        </div>
+        <div class="form-group" style="flex: 0; display: flex; align-items: flex-end; gap: 8px; justify-content: center;">
+            <button type="submit" class="btn btn-primary btn-sm">🔍 查询</button>
+            <a href="{% url 'inventory_list' %}" class="btn btn-secondary btn-sm">↺ 重置</a>
+        </div>
+    </form>
+    {% if period or start_date or end_date %}
+    <div style="font-size: 0.85rem; color: var(--gray-500); text-align:center; margin:-4px 0 10px;">
+        当前时间范围：
+        {% if period %}<strong>{{ period }}</strong>{% endif %}
+        {% if start_date %} 起 {{ start_date }}{% endif %}
+        &nbsp;→&nbsp;
+        {% if end_date %} 止 {{ end_date }}{% endif %}
+    </div>
+    {% endif %}
+    
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>客户</th>
+                    <th>货品</th>
+                    <th>规格</th>
+                    <th>单位</th>
+                    <th>数量</th>
+                    <th>托盘</th>
+                    <th>库区-库房</th>
+                    <th>批次</th>
+                    <th>入库日期</th>
+                    <th>生产日期</th>
+                    <th>到期日</th>
+                    <th>计费类型</th>
+                    <th>单价</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for i in inventory %}
+                <tr>
+                    <td><strong>{{ i.customer_name|default:i.customer_id }}</strong></td>
+                    <td>{{ i.product_name }}</td>
+                    <td><small>{{ i.product_spec|default:"-" }}</small></td>
+                    <td>{{ i.product_unit|default:"-" }}</td>
+                    <td><strong>{{ i.quantity|floatformat:"0" }}</strong></td>
+                    <td>{% if i.pallet_count or i.pallet_count == 0 %}{{ i.pallet_count|floatformat:"0" }} 托{% else %}-{% endif %}</td>
+                    <td>{{ i.warehouse_area|default:"-" }}-{{ i.warehouse_room|default:"-" }}</td>
+                    <td><small>{{ i.batch|default:"-" }}</small></td>
+                    <td>{{ i.in_date|default:"-" }}</td>
+                    <td>{{ i.production_date|default:"-" }}</td>
+                    <td>
+                        {% if i.expiry_date %}
+                            {% if i.expiry_date < "now"|date:"Y-m-d" %}
+                                <span class="badge badge-danger">已过期</span>
+                            {% else %}
+                                {{ i.expiry_date }}
+                            {% endif %}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td><small>{{ i.fee_type|default:"-" }}</small></td>
+                    <td>{{ i.fee_price|default:"-" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="12">
+                        <div class="empty-state">
+                            <div class="icon">📦</div>
+                            <p>暂无库存数据</p>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+    <!-- 分页 -->
+    {% if total_pages > 1 %}
+    <div class="pagination">
+        {% if has_prev %}
+        <a href="?page={{ current_page|add:-1 }}&customer_id={{ filter_customer_id }}&area={{ filter_area }}&product_name={{ filter_product_name }}&start_date={{ start_date }}&end_date={{ end_date }}&period={{ period|urlencode }}">←</a>
+        {% else %}
+        <span class="disabled">←</span>
+        {% endif %}
+        
+        {% for p in page_range %}
+            {% if p == '...' %}
+            <span>...</span>
+            {% elif p == current_page %}
+            <span class="current">{{ p }}</span>
+            {% else %}
+            <a href="?page={{ p }}&customer_id={{ filter_customer_id }}&area={{ filter_area }}&product_name={{ filter_product_name }}&start_date={{ start_date }}&end_date={{ end_date }}&period={{ period|urlencode }}">{{ p }}</a>
+            {% endif %}
+        {% endfor %}
+        
+        {% if has_next %}
+        <a href="?page={{ current_page|add:1 }}&customer_id={{ filter_customer_id }}&area={{ filter_area }}&product_name={{ filter_product_name }}&start_date={{ start_date }}&end_date={{ end_date }}&period={{ period|urlencode }}">→</a>
+        {% else %}
+        <span class="disabled">→</span>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.text-muted { color: var(--gray-500); font-size: 0.75rem; }
+</style>
+{% endblock %}

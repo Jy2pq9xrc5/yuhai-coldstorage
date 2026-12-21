@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+
+{% block title %}临期预警 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card-header">
+    <h2 class="card-title">⚠️ 临期物品预警</h2>
+    <a href="{% url 'portal_index' %}" class="btn btn-sm" style="margin-top: 10px;">返回首页</a>
+</div>
+
+{% if warning_items %}
+<div class="card" style="background: #fff3cd; border: 1px solid #ffc107;">
+    <p>以下物品将在30天内到期，请及时处理</p>
+</div>
+
+<div class="table-wrapper">
+<table>
+    <tr>
+        <th>货品</th>
+        <th>数量</th>
+        <th>到期日</th>
+        <th>剩余天数</th>
+    </tr>
+    {% for w in warning_items %}
+    <tr>
+        <td>{{ w.product_name }}</td>
+        <td>{{ w.quantity }}{{ w.unit }}</td>
+        <td style="color: red;">{{ w.expiry_date }}</td>
+        <td style="color: red;">{{ w.days_left }}天</td>
+    </tr>
+    {% endfor %}
+</table>
+</div>
+{% else %}
+<p style="text-align: center; color: #999; padding: 40px;">暂无临期物品</p>
+{% endif %}
+{% endblock %}

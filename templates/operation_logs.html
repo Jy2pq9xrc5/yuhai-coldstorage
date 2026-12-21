@@ -1,0 +1,166 @@
+{% extends 'base.html' %}
+
+{% block title %}操作日志 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">📝 操作日志</h2>
+            <p class="card-subtitle">记录所有用户的操作行为</p>
+        </div>
+    </div>
+
+    <!-- 筛选表单 -->
+    <form method="get" style="margin-bottom: 20px; padding: 16px; background: var(--gray-50); border-radius: 8px; border: 1px solid var(--gray-200);">
+        <div style="display: flex; gap: 15px; flex-wrap: wrap; align-items: flex-end;">
+            <div>
+                <label style="display: block; margin-bottom: 5px; font-size: 14px; font-weight: 500;">开始日期</label>
+                <input type="date" name="start_date" value="{{ filters.start_date }}" class="form-control">
+            </div>
+            <div>
+                <label style="display: block; margin-bottom: 5px; font-size: 14px; font-weight: 500;">结束日期</label>
+                <input type="date" name="end_date" value="{{ filters.end_date }}" class="form-control">
+            </div>
+            <div>
+                <label style="display: block; margin-bottom: 5px; font-size: 14px; font-weight: 500;">操作员</label>
+                <select name="operator_id" class="form-control selectable-convertible">
+                    <option value="">全部</option>
+                    {% for op in operators %}
+                    <option value="{{ op.id }}" {% if filters.operator_id == op.id|stringformat:"s" %}selected{% endif %}>{{ op.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label style="display: block; margin-bottom: 5px; font-size: 14px; font-weight: 500;">操作类型</label>
+                <select name="action" class="form-control selectable-convertible">
+                    <option value="">全部</option>
+                    {% for action in action_types %}
+                    <option value="{{ action }}" {% if filters.action == action %}selected{% endif %}>{{ action }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center; justify-content: center;">
+                <button type="submit" class="btn btn-primary">🔍 筛选</button>
+                <a href="{% url 'operation_logs' %}" class="btn btn-secondary" style="margin-left: 5px;">重置</a>
+            </div>
+        </div>
+    </form>
+
+    <!-- 清理日志区域 -->
+    <div style="margin-bottom: 20px; padding: 16px; background: #fef9c3; border: 1px solid var(--warning); border-radius: 8px;">
+        <h4 style="margin-bottom: 6px; color: #92400e;">🗑️ 清理日志文件</h4>
+        <p style="color: #92400e; font-size: 13px; margin-bottom: 12px;">
+            删除指定日期之前的日志文件（按月份删除）。此操作不可恢复！
+        </p>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; justify-content: center;">
+                <label style="display: block; margin-bottom: 5px; font-size: 13px; color: #92400e; font-weight: 500;">删除此日期之前的所有日志</label>
+                <input type="date" id="deleteCutoffDate" class="form-control" style="max-width: 200px;">
+            </div>
+            <button onclick="deleteLogs()" class="btn btn-danger">🗑️ 删除日志</button>
+        </div>
+    </div>
+
+    <!-- 日志列表 -->
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>时间</th>
+                    <th>操作员</th>
+                    <th>操作类型</th>
+                    <th>详情</th>
+                    <th>IP</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr>
+                    <td style="white-space: nowrap;">{{ log.timestamp }}</td>
+                    <td>{{ log.operator_name }}</td>
+                    <td><span class="log-badge">{{ log.action }}</span></td>
+                    <td style="color: var(--gray-600); font-size: 13px;">
+                        {% if log.details %}
+                            {% for key, value in log.details.items %}
+                                {{ key }}: {{ value }}{% if not forloop.last %}, {% endif %}
+                            {% endfor %}
+                        {% endif %}
+                    </td>
+                    <td style="color: var(--gray-400); font-size: 12px;">{{ log.ip_address|default:"-" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: var(--gray-400); padding: 40px;">
+                        暂无操作日志
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 分页控件 -->
+    {% if pagination.total_pages > 1 %}
+    <div style="display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 20px; flex-wrap: wrap;">
+        {% if pagination.page > 1 %}
+        <a href="?page=1&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&operator_id={{ filters.operator_id }}&action={{ filters.action }}" class="btn btn-sm" style="padding: 6px 12px;">首页</a>
+        <a href="?page={{ pagination.page|add:'-1' }}&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&operator_id={{ filters.operator_id }}&action={{ filters.action }}" class="btn btn-sm" style="padding: 6px 12px;">‹ 上一页</a>
+        {% endif %}
+        
+        <span style="color: var(--gray-600);">
+            第 {{ pagination.page }} / {{ pagination.total_pages }} 页
+            <span style="color: var(--gray-400); font-size: 13px;">(共 {{ pagination.total }} 条)</span>
+        </span>
+        
+        {% if pagination.page < pagination.total_pages %}
+        <a href="?page={{ pagination.page|add:'1' }}&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&operator_id={{ filters.operator_id }}&action={{ filters.action }}" class="btn btn-sm">下一页 ›</a>
+        <a href="?page={{ pagination.total_pages }}&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&operator_id={{ filters.operator_id }}&action={{ filters.action }}" class="btn btn-sm">末页</a>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <p style="text-align: center; color: var(--gray-400); margin-top: 12px; font-size: 13px;">
+        默认显示最近1天数据，共 {{ pagination.total }} 条
+    </p>
+</div>
+
+<style>
+.log-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    background: var(--primary-light);
+    color: var(--primary);
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 500;
+}
+</style>
+
+<script>
+function deleteLogs() {
+    const cutoffDate = document.getElementById('deleteCutoffDate').value;
+    if (!cutoffDate) { alert('请选择要删除的截止日期'); return; }
+    if (!confirm('确定要删除 ' + cutoffDate + ' 之前的所有日志文件吗？\n此操作不可恢复！')) return;
+
+    fetch('/api/system/logs/delete/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || ''
+        },
+        body: JSON.stringify({cutoff_date: cutoffDate})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            alert('✅ 删除成功！共删除 ' + data.deleted + ' 个日志文件');
+            location.reload();
+        } else {
+            alert('❌ 删除失败：' + data.message);
+        }
+    })
+    .catch(err => { alert('❌ 删除失败：' + err.message); });
+}
+</script>
+{% endblock %}

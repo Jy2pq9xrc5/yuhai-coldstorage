@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if customer %}编辑客户{% else %}添加客户{% endif %} - 冷库管理系统
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var form = document.getElementById('customerForm');
+    if (form) {
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            var formData = new FormData(form);
+            var url = form.action || window.location.pathname;
+            
+            fetch(url, {
+                method: 'POST',
+                body: formData,
+                credentials: 'same-origin'
+            })
+            .then(function(res) { return res.json(); })
+            .then(function(data) {
+                if (data.status === 'success') {
+                    alert('保存成功');
+                    window.location.href = '/customers/';
+                } else {
+                    alert('保存失败: ' + (data.message || '未知错误'));
+                }
+            })
+            .catch(function(err) {
+                alert('保存失败: ' + err);
+            });
+        });
+    }
+});
+</script>
+{% endblock %}
+
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">{% if customer %}✏️ 编辑客户{% else %}➕ 添加客户{% endif %}</h2>
+    </div>
+    
+    <form method="post" id="customerForm">
+        {% csrf_token %}
+        
+        <div class="form-group">
+            <label>客户姓名 *</label>
+            <input type="text" name="name" class="form-control" required 
+                   value="{% if customer %}{{ customer.name }}{% endif %}" 
+                   placeholder="请输入客户姓名">
+        </div>
+        
+        <div class="form-group">
+            <label>联系电话</label>
+            <input type="text" name="phone" class="form-control" 
+                   value="{% if customer %}{{ customer.phone }}{% endif %}" 
+                   placeholder="请输入联系电话">
+        </div>
+        
+        <div class="form-group">
+            <label>地址</label>
+            <textarea name="address" class="form-control" rows="2" 
+                      placeholder="请输入地址">{% if customer %}{{ customer.address }}{% endif %}</textarea>
+        </div>
+        
+        <div class="form-group">
+            <label>备注</label>
+            <textarea name="remark" class="form-control" rows="2" 
+                      placeholder="备注信息">{% if customer %}{{ customer.remark }}{% endif %}</textarea>
+        </div>
+        
+        
+        
+        <div class="card" style="background: #f8f9fa; margin: 20px 0;">
+            <h3 style="margin-bottom: 15px;">🔐 客户自助查询账号（可选）</h3>
+            <div class="cascade-group">
+                <div class="form-group">
+                    <label>登录账号</label>
+                    <input type="text" name="login_account" class="form-control" 
+                           value="{% if customer %}{{ customer.login_account }}{% endif %}" 
+                           placeholder="客户自助查询登录账号">
+                </div>
+                <div class="form-group">
+                    <label>登录密码</label>
+                    <input type="text" name="login_password" class="form-control" 
+                           value="" 
+                           placeholder="{% if customer.login_password %}●●●●●●●●（已设置，如需修改请填写新密码）{% else %}客户自助查询登录密码（留空则保持不变）{% endif %}">
+                </div>
+            </div>
+            <p style="color: #666; font-size: 14px; margin-top: 10px;">
+                设置后，客户可使用此账号密码通过二维码登录查看自己的库存信息
+            </p>
+        </div>
+        
+        <button type="submit" class="btn btn-success">✅ 保存客户</button>
+        <a href="{% url 'customer_list' %}" class="btn btn-primary" style="margin-left: 10px;">返回列表</a>
+    </form>
+</div>
+
+
+
+
+{% endblock %}

@@ -1,0 +1,273 @@
+{% extends 'base.html' %}
+{% block title %}编辑入库单 - 冷库管理系统{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">✏️ 编辑入库单</h2>
+    </div>
+    
+    <form method="post" id="editForm">
+        {% csrf_token %}
+        <div class="form-group">
+            <label>客户</label>
+            <input type="text" class="form-control" value="{{ record.customer_name }}" readonly>
+        </div>
+        <div class="form-group">
+            <label>货品名称 *</label>
+            <input type="text" name="product_name" class="form-control" value="{{ record.product_name }}" required>
+        </div>
+        <div class="form-group" id="editSpecGroup">
+            <label>规格</label>
+            <input type="text" name="product_spec" class="form-control" value="{{ record.product_spec }}">
+        </div>
+        <div class="form-group" id="editUnitGroup">
+            <label>单位</label>
+            <select name="product_unit" class="form-control">
+                <option value="箱" {% if record.product_unit == '箱' %}selected{% endif %}>箱</option>
+                <option value="件" {% if record.product_unit == '件' %}selected{% endif %}>件</option>
+                <option value="袋" {% if record.product_unit == '袋' %}selected{% endif %}>袋</option>
+                <option value="包" {% if record.product_unit == '包' %}selected{% endif %}>包</option>
+                <option value="桶" {% if record.product_unit == '桶' %}selected{% endif %}>桶</option>
+            </select>
+        </div>
+        <div class="form-group" id="editQtyGroup">
+            <label>数量（箱/件）</label>
+            <input type="number" name="quantity" class="form-control" value="{{ record.quantity }}" min="0" step="1" id="quantityInput">
+        </div>
+        <!-- 按重量计费时显示：每件重量 -->
+        <div class="form-group" id="editWeightGroup" style="display:none;">
+            <label>每件重量（kg） *</label>
+            <input type="number" name="weight" class="form-control" value="{{ record.weight|default:'' }}" min="0" step="0.01" id="weightInput">
+        </div>
+        <div class="form-group" id="editPalletGroup" style="display:none;">
+            <label>托盘数量 *</label>
+            <input type="number" name="pallet_count" class="form-control" value="{{ record.pallet_count|default:'' }}" min="0" step="1">
+        </div>
+        <!-- 库区库房 -->
+        <div class="form-group">
+            <label>库区 *</label>
+            <select name="warehouse_area" class="form-control" required id="areaSelect">
+                <option value="">请选择库区</option>
+                {% for area in areas %}
+                <option value="{{ area }}" {% if record.warehouse_area == area %}selected{% endif %}>{{ area }}库区</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>库房 *</label>
+            <select name="warehouse_room" class="form-control" required id="roomSelect">
+                <option value="">请先选择库区</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>计费方式</label>
+            <select name="fee_type" class="form-control" id="feeTypeSelect">
+                <option value="">请选择</option>
+                <option value="按重量（元/千克/天）" {% if record.fee_type == '按重量（元/千克/天）' %}selected{% endif %}>按重量（元/千克/天）</option>
+                <option value="按托盘（元/托盘/天）" {% if record.fee_type == '按托盘（元/托盘/天）' %}selected{% endif %}>按托盘（元/托盘/天）</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label id="feePriceLabel">单价</label>
+            <select name="fee_price" class="form-control" id="feePriceSelect">
+                <option value="">请先选择计费方式</option>
+            </select>
+        </div>
+        <!-- 隐藏字段：编辑时不修改但必须保留的原始数据 -->
+        <input type="hidden" name="batch"         value="{{ record.batch|default:'' }}">
+        <input type="hidden" name="remark"        value="{{ record.remark|default:'' }}">
+        <div class="form-group">
+            <label>入库日期</label>
+            <input type="date" name="in_date" class="form-control" value="{{ record.in_date|default:'' }}">
+        </div>
+        <input type="hidden" name="customer_id"   value="{{ record.customer_id|default:'' }}">
+        <input type="hidden" name="customer_name" value="{{ record.customer_name|default:'' }}">
+        <!-- 生产日期 & 到期日：编辑时可改 -->
+        <div class="form-group">
+            <label>生产日期</label>
+            <input type="date" name="production_date" class="form-control" value="{{ record.production_date|default:'' }}">
+        </div>
+        <div class="form-group">
+            <label>到期日</label>
+            <input type="date" name="expiry_date" class="form-control" value="{{ record.expiry_date|default:'' }}">
+        </div>
+        <button type="submit" class="btn btn-success">✅ 保存</button>
+        <a href="/stock-in/" class="btn btn-primary" style="margin-left:10px;">返回</a>
+    </form>
+</div>
+<script>
+// 单价档位取值 (2026-09-16): 优先用后台「计费规则」页维护的档位, 取不到则回退内置范围
+function priceList(feeType, fbStart, fbEnd, step, decimals) {
+    var m = (window.FEE_PRICE_OPTIONS || {})[feeType];
+    var out = [];
+    if (m && m.length) {
+        for (var i = 0; i < m.length; i++) { out.push(Number(m[i]).toFixed(decimals)); }
+        return out;
+    }
+    for (var p = fbStart; p <= fbEnd + 1e-9; p += step) { out.push(p.toFixed(decimals)); }
+    return out;
+}
+
+// 当前单价兜底: 若当前值不在档位列表里也要能选中, 避免"编辑后价格被悄悄改掉"
+function priceListWithCurrent(feeType, fbStart, fbEnd, step, decimals) {
+    var out = priceList(feeType, fbStart, fbEnd, step, decimals);
+    var cp = (typeof currentPrice !== "undefined" && currentPrice !== null && currentPrice !== "")
+             ? Number(currentPrice).toFixed(decimals) : null;
+    if (cp && out.indexOf(cp) === -1) { out.unshift(cp); }
+    return out;
+}
+
+// 计费方式级联 → 价格下拉 + 重量/托盘/规格输入
+function updateFeePrices(selectedFeeType, currentPrice) {
+    const priceSelect = document.getElementById('feePriceSelect');
+    const priceLabel = document.getElementById('feePriceLabel');
+    const palletGroup = document.getElementById('editPalletGroup');
+    const weightGroup = document.getElementById('editWeightGroup');
+    const specGroup = document.getElementById('editSpecGroup');
+    const unitGroup = document.getElementById('editUnitGroup');
+    const qtyGroup = document.getElementById('editQtyGroup');
+    priceSelect.innerHTML = '';
+    
+    if (selectedFeeType === '按重量（元/千克/天）') {
+        priceLabel.textContent = '单价（元/千克/天）';
+        weightGroup.style.display = '';
+        palletGroup.style.display = 'none';
+        specGroup.style.display = '';
+        unitGroup.style.display = '';
+        qtyGroup.style.display = '';
+        priceListWithCurrent('按重量（元/千克/天）', 0.0010, 0.0030, 0.0001, 4).forEach(function (val) {
+            const sel = (val === currentPrice) ? 'selected' : '';
+            priceSelect.innerHTML += `<option value="${val}" ${sel}>${val} 元/千克/天</option>`;
+        });
+    } else if (selectedFeeType === '按托盘（元/托盘/天）') {
+        priceLabel.textContent = '单价（元/托盘/天）';
+        weightGroup.style.display = 'none';
+        palletGroup.style.display = '';
+        specGroup.style.display = 'none';
+        unitGroup.style.display = 'none';
+        qtyGroup.style.display = 'none';
+        priceListWithCurrent('按托盘（元/托盘/天）', 1.0, 3.0, 0.1, 1).forEach(function (val) {
+            const sel = (val === currentPrice) ? 'selected' : '';
+            priceSelect.innerHTML += `<option value="${val}" ${sel}>${val} 元/托盘/天</option>`;
+        });
+    } else {
+        priceLabel.textContent = '单价';
+        weightGroup.style.display = 'none';
+        palletGroup.style.display = 'none';
+        specGroup.style.display = '';
+        unitGroup.style.display = '';
+        qtyGroup.style.display = '';
+        priceSelect.innerHTML = '<option value="">请先选择计费方式</option>';
+    }
+}
+
+// 初始化：根据已有值填充价格下拉和显示对应输入框
+const currentFeeType = '{{ record.fee_type|default:"" }}';
+const currentFeePrice = '{{ record.fee_price|default:"" }}';
+updateFeePrices(currentFeeType, currentFeePrice);
+
+// 页面加载后根据当前计费方式显示/隐藏字段
+document.addEventListener('DOMContentLoaded', function() {
+    const specGroup = document.getElementById('editSpecGroup');
+    const unitGroup = document.getElementById('editUnitGroup');
+    const qtyGroup = document.getElementById('editQtyGroup');
+    if (currentFeeType === '按重量（元/千克/天）') {
+        document.getElementById('editWeightGroup').style.display = '';
+        specGroup.style.display = '';
+        unitGroup.style.display = '';
+        qtyGroup.style.display = '';
+    } else if (currentFeeType === '按托盘（元/托盘/天）') {
+        document.getElementById('editWeightGroup').style.display = 'none';
+        specGroup.style.display = 'none';
+        unitGroup.style.display = 'none';
+        qtyGroup.style.display = 'none';
+    }
+});
+
+// 单位选择 → 规格自动填充（按重量计费时）
+document.querySelector('select[name="product_unit"]').addEventListener('change', function() {
+    const unit = this.value;
+    const feeType = document.getElementById('feeTypeSelect').value;
+    const weightInput = document.getElementById('weightInput');
+    const weight = weightInput ? weightInput.value : '';
+    const specInput = document.querySelector('input[name="product_spec"]');
+    
+    if (feeType === '按重量（元/千克/天）' && unit && weight) {
+        const unitText = {'箱': '箱', '件': '件', '袋': '袋', '包': '包', '桶': '桶'}[unit] || unit;
+        specInput.value = `每${unitText}${weight}kg`;
+    }
+});
+
+// 每件重量输入事件
+document.getElementById('weightInput').addEventListener('input', function() {
+    const unit = document.querySelector('select[name="product_unit"]').value;
+    const feeType = document.getElementById('feeTypeSelect').value;
+    const weight = this.value;
+    const specInput = document.querySelector('input[name="product_spec"]');
+    
+    if (feeType === '按重量（元/千克/天）' && unit && weight) {
+        const unitText = {'箱': '箱', '件': '件', '袋': '袋', '包': '包', '桶': '桶'}[unit] || unit;
+        specInput.value = `每${unitText}${weight}kg`;
+    }
+});
+
+document.getElementById('feeTypeSelect').addEventListener('change', function() {
+    updateFeePrices(this.value, '');
+    const unit = document.querySelector('select[name="product_unit"]') ? document.querySelector('select[name="product_unit"]').value : '';
+    const w = document.getElementById('weightInput') ? document.getElementById('weightInput').value : '';
+    const specInput = document.querySelector('input[name="product_spec"]');
+    if (this.value === '按重量（元/千克/天）' && unit && w && specInput) {
+        const unitText = {'箱': '箱', '件': '件', '袋': '袋', '包': '包', '桶': '桶'}[unit] || unit;
+        specInput.value = `每${unitText}${w}kg`;
+    }
+});
+
+// 库区 → 库房级联
+const currentArea = '{{ record.warehouse_area|default:"" }}';
+const currentRoom = '{{ record.warehouse_room|default:"" }}';
+
+// 初始化库房下拉
+if (currentArea) {
+    fetch(`/api/areas/${encodeURIComponent(currentArea)}/rooms/`)
+        .then(r => r.json())
+        .then(data => {
+            const roomSelect = document.getElementById('roomSelect');
+            roomSelect.innerHTML = '<option value="">请选择库房</option>';
+            data.rooms.forEach(function(room) {
+                const sel = (room === currentRoom) ? 'selected' : '';
+                roomSelect.innerHTML += `<option value="${room}" ${sel}>${room}</option>`;
+            });
+        });
+}
+
+// 库区变化时更新库房
+document.getElementById('areaSelect').addEventListener('change', function() {
+    const area = this.value;
+    const roomSelect = document.getElementById('roomSelect');
+    roomSelect.innerHTML = '<option value="">请选择库房</option>';
+    if (area) {
+        fetch(`/api/areas/${encodeURIComponent(area)}/rooms/`)
+            .then(r => r.json())
+            .then(data => {
+                data.rooms.forEach(function(room) {
+                    roomSelect.innerHTML += `<option value="${room}">${room}</option>`;
+                });
+            });
+    }
+});
+
+document.getElementById('editForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    fetch('', {method: 'POST', body: new FormData(this)})
+    .then(r => {
+        if (!r.ok) throw new Error('服务器错误: ' + r.status);
+        return r.json();
+    })
+    .then(d => {
+        if(d.status==='success'){alert('保存成功！');location.href='/stock-in/';}
+        else alert('失败：'+(d.error||d.message||JSON.stringify(d)));
+    })
+    .catch(err => alert('请求失败：'+err.message));
+});
+</script>
+{% endblock %}

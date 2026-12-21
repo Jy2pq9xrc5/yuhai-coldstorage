@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>对账单 - {{ statement.customer.name }}</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 15mm;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: "Microsoft YaHei", "SimHei", Arial, sans-serif;
+            font-size: 12px;
+            color: #333;
+            background: white;
+            padding: 10px;
+            max-width: 210mm;
+        }
+        .btn-area { text-align: center; margin-bottom: 20px; }
+        .btn-print {
+            background: #27ae60; color: white; border: none;
+            padding: 10px 30px; font-size: 14px; border-radius: 4px;
+            cursor: pointer; margin: 0 5px;
+        }
+        .btn-print:hover { background: #219653; }
+        .btn-hint { font-size: 12px; color: #888; margin-top: 8px; }
+        h1 { text-align: center; font-size: 20px; margin-bottom: 2px; }
+        .sub-title { text-align: center; color: #666; font-size: 11px; margin-bottom: 10px; }
+        .info-grid {
+            display: grid; grid-template-columns: 1fr 1fr 1fr;
+            gap: 0; border: 1px solid #ddd; margin-bottom: 8px;
+        }
+        .info-cell {
+            padding: 4px 10px; border-bottom: 1px solid #ddd;
+            border-right: 1px solid #ddd;
+        }
+        .info-cell:last-child { border-right: none; }
+        .info-cell label { color: #888; font-size: 11px; display: block; }
+        .info-cell span { font-size: 13px; font-weight: bold; }
+        .section { margin-bottom: 10px; }
+        .section-title {
+            font-size: 14px; font-weight: bold; border-left: 3px solid #27ae60;
+            padding-left: 8px; margin-bottom: 4px; background: #f5f5f5;
+            padding: 4px 8px; border-radius: 3px;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        th, td { border: 1px solid #ddd; padding: 3px 5px; text-align: center; }
+        th { background: #f0f0f0; font-weight: bold; }
+        .fee-row td { color: #e74c3c; font-weight: bold; background: #fdf9f0; }
+        .summary-block {
+            border: 2px solid #27ae60; border-radius: 6px; padding: 8px;
+            background: #f0fff4; margin-bottom: 8px;
+        }
+        .summary-row {
+            display: flex; justify-content: space-between; padding: 4px 0;
+            border-bottom: 1px solid #d5f0e0;
+        }
+        .summary-row:last-child { border-bottom: none; }
+        .summary-row.total { font-size: 16px; font-weight: bold; color: #e74c3c; }
+        .footer { text-align: center; color: #aaa; font-size: 10px; margin-top: 10px; }
+        @media print {
+            .btn-area, .btn-hint { display: none !important; }
+            body { padding: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="btn-area">
+    <button type="button" class="btn-print" onclick="doPrint()">🖨 打印对账单</button>
+    <button type="button" class="btn-print" onclick="window.close()">❌ 关闭</button>
+    <div class="btn-hint">提示：快捷键 ⌘+P（或 Ctrl+P）也可直接打印</div>
+</div>
+
+<h1>📄 对账单</h1>
+<div class="sub-title">
+    账期：{{ statement.start_date }} 至 {{ statement.end_date }} &nbsp;|&nbsp;
+    生成时间：{% now "Y-m-d H:i" %}
+</div>
+
+<div class="info-grid">
+    <div class="info-cell">
+        <label>客户名称</label>
+        <span>{{ statement.customer.name }}</span>
+    </div>
+    <div class="info-cell">
+        <label>联系人</label>
+        <span>{{ statement.customer.contact_person }}</span>
+    </div>
+    <div class="info-cell">
+        <label>联系电话</label>
+        <span>{{ statement.customer.phone }}</span>
+    </div>
+</div>
+
+<div class="summary-block">
+    <div class="summary-row"><span>期间入库总量</span><span>{{ statement.total_in }} 件</span></div>
+    <div class="summary-row"><span>期间出库总量</span><span>{{ statement.total_out }} 件</span></div>
+    <div class="summary-row"><span>期间在库品项</span><span>{{ statement.current_inventory_count }} 项</span></div>
+    <div class="summary-row total"><span>💰 总仓储费（客户应付总额）</span><span style="font-size:18px;">¥ {{ statement.total_fee }}</span></div>
+            <div style="font-size:11px;color:#888;margin-top:4px;">口径：每日(当日持货量×每件重量×单价)累加，合计按每日精确金额累加后一次性取整。</div>
+</div>
+
+{% if statement.fee_details %}
+<div class="section">
+    <div class="section-title">💰 仓储费明细（按货品汇总，入库到出清为止）</div>
+    <table>
+        <tr>
+            <th>货品名称</th><th>入库数量</th><th>规格</th><th>期间入/出/末</th><th>计费方式</th><th>单价</th>
+            <th>在库区间</th><th>天数</th><th>单日费</th><th>区间费</th>
+        </tr>
+        {% for f in statement.fee_details %}
+        <tr>
+            <td>{{ f.product_name }}</td>
+            <td>{% if "托盘" in f.fee_type or "托" in f.fee_type %}{% if f.pallet_count and f.pallet_count > 0 %}{{ f.pallet_count|floatformat:"0" }} 托{% else %}{{ f.quantity|floatformat:"0" }} 托{% endif %}{% else %}{{ f.quantity|floatformat:"0" }} {{ f.unit }}{% endif %}</td>
+            <td>{{ f.product_spec|default:"-" }}</td>
+            <td style="white-space:nowrap;">{{ f.period_qty_str|default:"-" }} {{ f.unit|default:"件" }}</td>
+            <td>{{ f.fee_type }}</td>
+            <td>¥{{ f.fee_price }}</td>
+            <td>{{ f.in_date }} ~ {{ f.out_date|default:"在库" }}</td>
+            <td>{{ f.days }} 天</td>
+            <td>¥{{ f.unit_rate|floatformat:2 }}</td>
+            <td><strong>¥{{ f.fee|floatformat:2 }}</strong></td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+{% endif %}
+
+{% if statement.in_records %}
+<div class="section">
+    <div class="section-title">📥 入库记录 ({{ statement.in_records|length }} 条)</div>
+    <table>
+        <tr>
+            <th>日期</th><th>货品名称</th><th>规格</th>
+            <th>数量</th><th>库区-库房</th><th>批次</th><th>备注</th>
+        </tr>
+        {% for r in statement.in_records %}
+        <tr>
+            <td>{{ r.created_at|slice:":10" }}</td>
+            <td>{{ r.product_name }}</td>
+            <td>{{ r.product_spec|default:"-" }}</td>
+            <td>{{ r.quantity }} {{ r.product_unit }}</td>
+            <td>{{ r.warehouse_area }}-{{ r.warehouse_room }}</td>
+            <td>{{ r.batch|default:"-" }}</td>
+            <td>{{ r.remark|default:"-" }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+{% endif %}
+
+{% if statement.out_records %}
+<div class="section">
+    <div class="section-title">📤 出库记录 ({{ statement.out_records|length }} 条)</div>
+    <table>
+        <tr>
+            <th>日期</th><th>货品名称</th><th>规格</th>
+            <th>数量</th><th>库区-库房</th><th>批次</th><th>备注</th>
+        </tr>
+        {% for r in statement.out_records %}
+        <tr>
+            <td>{{ r.created_at|slice:":10" }}</td>
+            <td>{{ r.product_name }}</td>
+            <td>{{ r.product_spec|default:"-" }}</td>
+            <td>{{ r.quantity }} {{ r.product_unit }}</td>
+            <td>{{ r.warehouse_area }}-{{ r.warehouse_room }}</td>
+            <td>{{ r.batch|default:"-" }}</td>
+            <td>{{ r.remark|default:"-" }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+{% endif %}
+
+{% if statement.period_inventory %}
+<div class="section">
+    <div class="section-title">📦 {{ statement.start_date }} 至 {{ statement.end_date }} 期间库存 ({{ statement.period_inventory|length }} 项)</div>
+    <table>
+        <tr>
+            <th>货品名称</th><th>规格</th><th>单位</th><th>数量</th><th>托盘</th><th>库区-库房</th><th>批次</th><th>入库日期</th>
+        </tr>
+        {% for i in statement.period_inventory %}
+        <tr>
+            <td>{{ i.product_name }}</td>
+            <td>{{ i.product_spec|default:"-" }}</td>
+            <td>{{ i.product_unit|default:"-" }}</td>
+            <td>{{ i.quantity|floatformat:"0" }}</td>
+            <td>{% if i.pallet_count %}{{ i.pallet_count|floatformat:"0" }} 托{% else %}-{% endif %}</td>
+            <td>{{ i.warehouse_area }}-{{ i.warehouse_room }}</td>
+            <td>{{ i.batch|default:"-" }}</td>
+            <td>{{ i.in_date|slice:":10"|default:"-" }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+{% endif %}
+
+{% if statement.current_inventory %}
+<div class="section">
+    <div class="section-title">📦 当前在库 ({{ statement.current_inventory|length }} 项)</div>
+    <table>
+        <tr>
+            <th>货品名称</th><th>规格</th>
+            <th>数量</th><th>库区-库房</th><th>批次</th><th>入库日期</th>
+        </tr>
+        {% for i in statement.current_inventory %}
+        <tr>
+            <td>{{ i.product_name }}</td>
+            <td>{{ i.product_spec|default:"-" }}</td>
+            <td>{{ i.quantity }} {{ i.product_unit }}</td>
+            <td>{{ i.warehouse_area }}-{{ i.warehouse_room }}</td>
+            <td>{{ i.batch|default:"-" }}</td>
+            <td>{{ i.in_date|slice:":10" }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+{% endif %}
+
+<div class="footer">御海冷库管理系统 · 打印版本</div>
+
+<script>
+    function doPrint() {
+        try { window.print(); }
+        catch (e) {
+            try { document.execCommand('print'); }
+            catch (e2) { alert('打印失败，请使用 Ctrl+P / ⌘+P'); }
+        }
+    }
+    window.addEventListener('load', function() { setTimeout(doPrint, 500); });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,550 @@
+{% extends 'base.html' %}
+
+{% block title %}对账单 - 冷库管理系统{% endblock %}
+
+{% block content %}
+<style>
+/* 对账单专用移动端优化样式 */
+
+/* 全局防溢出 */
+.statement-page {
+    max-width: 100vw;
+    overflow-x: hidden;
+}
+
+.statement-header {
+    text-align: center;
+    padding: 15px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-radius: 12px;
+    margin-bottom: 15px;
+}
+.statement-header h3 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+.statement-header .date {
+    font-size: 0.75rem;
+    opacity: 0.9;
+    margin-top: 5px;
+}
+
+/* 账期选择 */
+.period-select { 
+    display: flex; 
+    gap: 8px; 
+    margin-bottom: 15px;
+    justify-content: center;
+}
+.period-select a { 
+    padding: 8px 16px; 
+    border-radius: 20px; 
+    text-decoration: none; 
+    background: #f0f0f0; 
+    color: #333;
+    font-size: 0.875rem;
+    transition: all 0.2s;
+}
+.period-select a.active { 
+    background: #27ae60; 
+    color: white;
+    box-shadow: 0 2px 8px rgba(39, 174, 96, 0.3);
+}
+
+/* 汇总卡片 - 2列紧凑 */
+.summary-grid { 
+    display: grid; 
+    grid-template-columns: repeat(2, 1fr); 
+    gap: 10px; 
+    margin-bottom: 15px; 
+}
+.summary-box { 
+    padding: 12px 8px; 
+    border-radius: 10px; 
+    text-align: center;
+    color: white;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    overflow: hidden;
+}
+.summary-box .icon {
+    font-size: 1.2rem;
+    margin-bottom: 4px;
+}
+.summary-box .label { 
+    font-size: 0.7rem; 
+    opacity: 0.95;
+    margin-bottom: 2px;
+}
+.summary-box .value { 
+    font-size: 1.1rem; 
+    font-weight: bold;
+    word-break: break-all;
+}
+.summary-box .unit {
+    font-size: 0.65rem;
+    opacity: 0.9;
+}
+
+/* 费用卡片 */
+.fee-card {
+    background: linear-gradient(135deg, #ff416c 0%, #ff4b2b 100%);
+    color: white;
+    padding: 15px;
+    border-radius: 12px;
+    text-align: center;
+    margin-bottom: 15px;
+    box-shadow: 0 3px 12px rgba(255, 75, 43, 0.3);
+}
+.fee-card .label {
+    font-size: 0.8rem;
+    opacity: 0.95;
+    margin-bottom: 5px;
+}
+.fee-card .value {
+    font-size: 1.8rem;
+    font-weight: bold;
+}
+.fee-card .breakdown {
+    font-size: 0.7rem;
+    opacity: 0.9;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255,255,255,0.3);
+    word-break: break-all;
+}
+
+/* 记录卡片列表 */
+.record-section {
+    margin-bottom: 20px;
+}
+.section-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 10px;
+    padding-left: 8px;
+    border-left: 4px solid #27ae60;
+}
+.section-title.out {
+    border-left-color: #e74c3c;
+}
+.section-title.fee {
+    border-left-color: #f39c12;
+}
+.section-title.inventory {
+    border-left-color: #3498db;
+}
+
+.record-card {
+    background: white;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    border: 1px solid #f0f0f0;
+}
+.record-card .card-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed #eee;
+}
+.record-card .product-name {
+    font-weight: 600;
+    color: #333;
+    font-size: 0.95rem;
+}
+.record-card .date {
+    font-size: 0.75rem;
+    color: #888;
+}
+.record-card .card-body {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+}
+.record-card .info-item {
+    text-align: center;
+    min-width: 0;
+    overflow: hidden;
+}
+.record-card .info-item.full-width {
+    grid-column: span 2;
+}
+.record-card .info-item.half-width {
+    grid-column: span 1;
+}
+.record-card .info-label {
+    font-size: 0.65rem;
+    color: #999;
+    margin-bottom: 2px;
+}
+.record-card .info-value {
+    font-size: 0.85rem;
+    color: #333;
+    font-weight: 500;
+    word-break: break-all;
+}
+.record-card .info-value.highlight {
+    color: #e74c3c;
+    font-weight: 600;
+}
+.record-card .info-value.price {
+    color: #27ae60;
+    font-weight: 600;
+}
+
+/* 费用明细卡片 */
+.fee-detail-card {
+    background: linear-gradient(135deg, #fff9f0 0%, #fff5e6 100%);
+    border: 1px solid #ffe4c4;
+}
+.fee-detail-card.out {
+    background: linear-gradient(135deg, #fff5f5 0%, #ffe6e6 100%);
+    border-color: #ffd4d4;
+}
+
+/* 空状态 */
+.empty-state {
+    text-align: center;
+    padding: 30px;
+    color: #999;
+}
+.empty-state .icon {
+    font-size: 2rem;
+    margin-bottom: 10px;
+}
+
+/* 移动端：隐藏桌面表格，显示卡片 */
+.desktop-table { display: none; }
+
+/* 桌面端：显示表格，隐藏卡片 */
+@media (min-width: 768px) {
+    .record-list { display: none; }
+    .desktop-table { display: block; }
+}
+</style>
+
+<div class="statement-page">
+<div class="card-header">
+    <h2 class="card-title">📄 我的对账单</h2>
+    <a href="{% url 'portal_index' %}" class="btn btn-sm" style="margin-top: 10px;">返回首页</a>
+</div>
+
+<!-- 头部信息 -->
+<div class="statement-header">
+    <h3>{{ customer_name }}</h3>
+    <div class="date">账期：{{ statement.start_date }} 至 {{ statement.end_date }}</div>
+</div>
+
+<!-- 账期选择 (2026-09-19: 取消"本季度"; 任意时间段用日期框自选) -->
+<div class="period-select">
+    <a href="?period=本月" class="{% if period == '本月' and not start_date %}active{% endif %}">本月</a>
+    <a href="?period=上月" class="{% if period == '上月' and not start_date %}active{% endif %}">上月</a>
+    <form method="get" style="display:inline-flex;gap:6px;align-items:center;margin-left:8px;flex-wrap:wrap;">
+        <input type="date" name="start_date" value="{{ start_date|default:'' }}" style="padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:13px;">
+        <input type="date" name="end_date" value="{{ end_date|default:'' }}" style="padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:13px;">
+        <button type="submit" style="padding:4px 12px;border:1px solid #007bff;background:#007bff;color:#fff;border-radius:4px;font-size:13px;cursor:pointer;">查询</button>
+        {% if start_date %}<a href="?period=本月" style="font-size:12px;color:#999;text-decoration:none;">✕ 清除</a>{% endif %}
+    </form>
+</div>
+
+<!-- 汇总卡片 - 2列 -->
+<div class="summary-grid">
+    <div class="summary-box" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+        <div class="icon">📥</div>
+        <div class="label">期间入库</div>
+        <div class="value">{{ statement.total_in|default:0 }}</div>
+        <div class="unit">件</div>
+    </div>
+    <div class="summary-box" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
+        <div class="icon">📤</div>
+        <div class="label">期间出库</div>
+        <div class="value">{{ statement.total_out|default:0 }}</div>
+        <div class="unit">件</div>
+    </div>
+    <div class="summary-box" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
+        <div class="icon">📦</div>
+        <div class="label">当前在库</div>
+        <div class="value">{{ statement.current_inventory_count|default:0 }}</div>
+        <div class="unit">项</div>
+    </div>
+    <div class="summary-box" style="background: linear-gradient(135deg, #f7971e 0%, #ffd200 100%);">
+        <div class="icon">💰</div>
+        <div class="label">总仓储费</div>
+        <div class="value">¥{{ statement.total_fee|default:0 }}</div>
+    </div>
+</div>
+
+<!-- 费用合计 -->
+{% if statement.total_fee > 0 %}
+<div class="fee-card">
+    <div class="label">💰 应付费用总计（仓储费按天累加）</div>
+    <div class="value">¥{{ statement.total_fee|default:0 }}</div>
+</div>
+{% endif %}
+
+<!-- ========== 入库记录 ========== -->
+{% if statement.in_records %}
+<div class="record-section">
+    <div class="section-title">📥 入库记录 ({{ statement.in_records|length }}条)</div>
+    
+    <!-- 移动端卡片 -->
+    <div class="record-list">
+        {% for r in statement.in_records %}
+        <div class="record-card">
+            <div class="card-header-row">
+                <span class="product-name">{{ r.product_name }}</span>
+                <span class="date">{{ r.in_date|default:r.created_at|slice:":10" }}</span>
+            </div>
+            <div class="card-body">
+                <div class="info-item">
+                    <div class="info-label">规格</div>
+                    <div class="info-value">{{ r.product_spec|default:"-" }}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">数量</div>
+                    <div class="info-value highlight">{{ r.quantity }}{{ r.product_unit }}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">库区</div>
+                    <div class="info-value">{{ r.warehouse_area }}</div>
+                </div>
+                <div class="info-item half-width">
+                    <div class="info-label">库房</div>
+                    <div class="info-value">{{ r.warehouse_room }}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">批次</div>
+                    <div class="info-value">{{ r.batch|default:"-" }}</div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    
+    <!-- 桌面端表格 -->
+    <div class="desktop-table">
+        <div class="table-wrapper">
+        <table>
+            <tr>
+                <th>日期</th><th>货品</th><th>规格</th><th>数量</th><th>库区</th><th>批次</th>
+            </tr>
+            {% for r in statement.in_records %}
+            <tr>
+                <td>{{ r.in_date|default:r.created_at|slice:":10" }}</td>
+                <td>{{ r.product_name }}</td>
+                <td>{{ r.product_spec|default:"-" }}</td>
+                <td>{{ r.quantity }}{{ r.product_unit }}</td>
+                <td>{{ r.warehouse_area }}-{{ r.warehouse_room }}</td>
+                <td>{{ r.batch|default:"-" }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- ========== 出库记录 ========== -->
+{% if statement.out_records %}
+<div class="record-section">
+    <div class="section-title out">📤 出库记录 ({{ statement.out_records|length }}条)</div>
+    
+    <div class="record-list">
+        {% for r in statement.out_records %}
+        <div class="record-card">
+            <div class="card-header-row">
+                <span class="product-name">{{ r.product_name }}</span>
+                <span class="date">{{ r.out_date|default:r.created_at|slice:":10" }}</span>
+            </div>
+            <div class="card-body">
+                <div class="info-item">
+                    <div class="info-label">规格</div>
+                    <div class="info-value">{{ r.product_spec|default:"-" }}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">数量</div>
+                    <div class="info-value highlight">{{ r.quantity }}{{ r.product_unit }}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">库区</div>
+                    <div class="info-value">{{ r.warehouse_area }}</div>
+                </div>
+                <div class="info-item half-width">
+                    <div class="info-label">库房</div>
+                    <div class="info-value">{{ r.warehouse_room }}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">批次</div>
+                    <div class="info-value">{{ r.batch|default:"-" }}</div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    
+    <div class="desktop-table">
+        <div class="table-wrapper">
+        <table>
+            <tr>
+                <th>日期</th><th>货品</th><th>规格</th><th>数量</th><th>库区</th><th>批次</th>
+            </tr>
+            {% for r in statement.out_records %}
+            <tr>
+                <td>{{ r.out_date|default:r.created_at|slice:":10" }}</td>
+                <td>{{ r.product_name }}</td>
+                <td>{{ r.product_spec|default:"-" }}</td>
+                <td>{{ r.quantity }}{{ r.product_unit }}</td>
+                <td>{{ r.warehouse_area }}-{{ r.warehouse_room }}</td>
+                <td>{{ r.batch|default:"-" }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- ========== 仓储费明细（入库到出清为止，含出清当天）========== -->
+{% if statement.fee_details %}
+<div class="record-section">
+    <div class="section-title fee">💰 仓储费明细（入库到出清为止）({{ statement.fee_details|length }}项)</div>
+    
+    <div class="record-list">
+        {% for f in statement.fee_details %}
+        <div class="record-card fee-detail-card">
+            <div class="card-header-row">
+                <span class="product-name">{{ f.product_name }}</span>
+                <span class="date" style="color: #e74c3c; font-weight: 600;">¥{{ f.fee|floatformat:2 }}</span>
+            </div>
+            <div class="card-body">
+                <div class="info-item">
+                    <div class="info-label">数量</div>
+                    <div class="info-value">{% if '托盘' in f.fee_type or '托' in f.fee_type %}{% if f.pallet_count and f.pallet_count > 0 %}{{ f.pallet_count|floatformat:'0' }} 托{% else %}{{ f.quantity|floatformat:'0' }} 托{% endif %}{% else %}{{ f.quantity }}{{ f.unit }}{% if f.weight_kg and f.weight_kg > 0 %} ({{ f.weight_kg|floatformat:1 }} kg){% endif %}{% endif %}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">计费方式</div>
+                    <div class="info-value">{{ f.fee_type }}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">单价</div>
+                    <div class="info-value price">¥{{ f.fee_price }}</div>
+                </div>
+                <div class="info-item half-width">
+                    <div class="info-label">在库区间</div>
+                    <div class="info-value">{{ f.in_date }} ~ {{ f.out_date|default:"在库" }}</div>
+                </div>
+                <div class="info-item half-width">
+                    <div class="info-label">天数</div>
+                    <div class="info-value">{{ f.days }} 天</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">区间费</div>
+                    <div class="info-value highlight">¥{{ f.fee|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+        <!-- 合计 -->
+        <div class="record-card" style="background: #fff9f0; border: 2px solid #f39c12;">
+            <div class="card-header-row" style="border: none; margin: 0;">
+                <span class="product-name" style="font-size: 1rem;">仓储费合计</span>
+                <span class="date" style="color: #e74c3c; font-size: 1.2rem; font-weight: bold;">¥{{ statement.total_fee }}</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="desktop-table">
+        <div class="table-wrapper">
+        <table>
+            <tr>
+                <th>货品</th><th>数量</th><th>计费方式</th><th>单价</th><th>在库区间</th><th>天数</th><th>区间费</th>
+            </tr>
+            {% for f in statement.fee_details %}
+            <tr>
+                <td>{{ f.product_name }}</td>
+                <td>{% if '托盘' in f.fee_type or '托' in f.fee_type %}{% if f.pallet_count and f.pallet_count > 0 %}{{ f.pallet_count|floatformat:'0' }} 托{% else %}{{ f.quantity|floatformat:'0' }} 托{% endif %}{% else %}{{ f.quantity }} {{ f.unit }}{% if f.weight_kg and f.weight_kg > 0 %}<small style="color:#888">({{ f.weight_kg|floatformat:1 }} kg)</small>{% endif %}{% endif %}</td>
+                <td>{{ f.fee_type }}</td>
+                <td>¥{{ f.fee_price }}</td>
+                <td>{{ f.in_date }} ~ {{ f.out_date|default:"在库" }}</td>
+                <td>{{ f.days }} 天</td>
+                <td style="color: #e74c3c; font-weight: bold;">¥{{ f.fee|floatformat:2 }}</td>
+            </tr>
+            {% endfor %}
+            <tr style="background: #fdf9f0; font-weight: bold;">
+                <td colspan="6" style="text-align: right;">合计</td>
+                <td style="color: #e74c3c;">¥{{ statement.total_fee }}</td>
+            </tr>
+        </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+
+<!-- ========== 当前在库 ========== -->
+{% if statement.current_inventory %}
+<div class="record-section">
+    <div class="section-title inventory">📦 当前在库 ({{ statement.current_inventory|length }}项)</div>
+    
+    <div class="record-list">
+        {% for i in statement.current_inventory %}
+        <div class="record-card">
+            <div class="card-header-row">
+                <span class="product-name">{{ i.product_name }}</span>
+                <span class="date">入库 {{ i.in_date|slice:":10" }}</span>
+            </div>
+            <div class="card-body">
+                <div class="info-item">
+                    <div class="info-label">规格</div>
+                    <div class="info-value">{{ i.product_spec|default:"-" }}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">数量</div>
+                    <div class="info-value highlight">{{ i.quantity }}{{ i.product_unit }}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">库区</div>
+                    <div class="info-value">{{ i.warehouse_area }}</div>
+                </div>
+                <div class="info-item half-width">
+                    <div class="info-label">库房</div>
+                    <div class="info-value">{{ i.warehouse_room }}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">批次</div>
+                    <div class="info-value">{{ i.batch|default:"-" }}</div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    
+    <div class="desktop-table">
+        <div class="table-wrapper">
+        <table>
+            <tr>
+                <th>货品</th><th>规格</th><th>数量</th><th>库区</th><th>批次</th><th>入库日期</th>
+            </tr>
+            {% for i in statement.current_inventory %}
+            <tr>
+                <td>{{ i.product_name }}</td>
+                <td>{{ i.product_spec|default:"-" }}</td>
+                <td>{{ i.quantity }}{{ i.product_unit }}</td>
+                <td>{{ i.warehouse_area }}-{{ i.warehouse_room }}</td>
+                <td>{{ i.batch|default:"-" }}</td>
+                <td>{{ i.in_date|slice:":10" }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+</div>
+{% endblock %}

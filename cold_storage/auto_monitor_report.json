@@ -1,0 +1,15 @@
+{
+  "checked_at": "2026-04-23 09:31:58",
+  "status": "fail",
+  "issue_count": 1,
+  "warning_count": 2,
+  "fix_count": 0,
+  "issues": [
+    "🔒 弱密码: 操作员 admin"
+  ],
+  "warnings": [
+    "⚠️  update_customer可能缺少XSS防护",
+    "⚠️  save_stock_in可能缺少XSS防护"
+  ],
+  "fixes": []
+}

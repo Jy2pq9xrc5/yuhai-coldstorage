@@ -1,0 +1,294 @@
+{% extends 'base.html' %}
+{% block title %}编辑出库单 - 冷库管理系统{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">✏️ 编辑出库单</h2>
+    </div>
+
+    <form method="post" id="editForm">
+        {% csrf_token %}
+        <div class="form-group">
+            <label>客户 *</label>
+            <select name="customer_id" class="form-control" id="customerSelect" required>
+                <option value="">-- 选择客户 --</option>
+            </select>
+            <input type="hidden" name="customer_name" id="customerNameInput">
+        </div>
+        <div class="form-group">
+            <label>货品 *</label>
+            <select name="product_name" class="form-control" id="productSelect" required disabled>
+                <option value="">-- 请先选择客户 --</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>批次 *</label>
+            <select name="batch_info" class="form-control" id="batchSelect" required disabled>
+                <option value="">-- 请先选择货品 --</option>
+            </select>
+            <input type="hidden" name="batch" id="batchInput">
+            <input type="hidden" name="in_date" id="inDateInput" value="{{ record.in_date|default:'' }}">
+        </div>
+        <!-- F4 (2026-09-17): 出库日期可改 —— 补录/改错时按真实出库日计费 -->
+        <div class="form-group">
+            <label>出库日期（不填=保持原日期）</label>
+            <input type="date" name="out_date" id="outDateInput" value="{{ record.out_date|default:''|slice:':10' }}" class="form-control">
+        </div>
+        <div class="form-group">
+            <label>库区 / 库房（自动填充）</label>
+            <div style="display:flex; gap:10px;">
+                <input type="text" name="warehouse_area" class="form-control" id="areaInput" readonly placeholder="库区">
+                <input type="text" name="warehouse_room" class="form-control" id="roomInput" readonly placeholder="库房">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>出库数量 *</label>
+            <input type="number" name="quantity" class="form-control" id="qtyInput" required min="0.01" step="0.01">
+        </div>
+        <div class="form-group" style="color:#888; font-size:13px;">
+            <span id="stockInfo">当前库存：—</span>
+        </div>
+        <button type="submit" class="btn btn-success">✅ 保存</button>
+        <a href="/stock-out/" class="btn btn-primary" style="margin-left:10px;">返回</a>
+    </form>
+</div>
+
+<script>window.CLEARED_BATCHES = {{ cleared_batches_json|default:"[]"|safe }};</script>
+<script>
+// 2026-09-16: 批次号 202609101645 操作员看不懂 → 翻译成 2026-09-10 16:45
+function fmtBatch(b) {
+    var t = String(b || '');
+    if (!/^\d{12}$/.test(t)) return t || '无批次号';
+    return t.slice(0,4) + '-' + t.slice(4,6) + '-' + t.slice(6,8) + ' ' + t.slice(8,10) + ':' + t.slice(10,12);
+}
+</script>
+<script>
+var inventory = {{ inventory_json|safe }};
+var customers = {{ customers_json|safe }};
+
+// 初始出库记录数据
+var initRecord = {
+    customer_id: "{{ record.customer_id|default:'' }}",
+    customer_name: "{{ record.customer_name|default:'' }}",
+    product_name: "{{ record.product_name|default:'' }}",
+    warehouse_area: "{{ record.warehouse_area|default:'' }}",
+    warehouse_room: "{{ record.warehouse_room|default:'' }}",
+    batch: "{{ record.batch|default:'' }}",
+    quantity: "{{ record.quantity|default:'' }}"
+};
+
+// 填充客户下拉
+var customerSelect = document.getElementById('customerSelect');
+customers.forEach(function(c) {
+    var opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = c.name;
+    if (String(c.id) === String(initRecord.customer_id)) {
+        opt.selected = true;
+    }
+    customerSelect.appendChild(opt);
+});
+
+// 货品下拉
+var productSelect = document.getElementById('productSelect');
+// 批次下拉
+var batchSelect = document.getElementById('batchSelect');
+var batchInput = document.getElementById('batchInput');
+var areaInput = document.getElementById('areaInput');
+var roomInput = document.getElementById('roomInput');
+var customerNameInput = document.getElementById('customerNameInput');
+var qtyInput = document.getElementById('qtyInput');
+var stockInfo = document.getElementById('stockInfo');
+
+qtyInput.value = initRecord.quantity;
+areaInput.value = initRecord.warehouse_area;
+roomInput.value = initRecord.warehouse_room;
+batchInput.value = initRecord.batch;
+customerNameInput.value = initRecord.customer_name;
+
+// 填充货品列表（根据初始客户）
+function loadProducts(customerId) {
+    productSelect.innerHTML = '<option value="">-- 选择货品 --</option>';
+    productSelect.disabled = true;
+    batchSelect.innerHTML = '<option value="">-- 请先选择货品 --</option>';
+    batchSelect.disabled = true;
+    batchInput.value = '';
+    areaInput.value = '';
+    roomInput.value = '';
+    stockInfo.textContent = '当前库存：—';
+
+    var prods = {};
+    inventory.forEach(function(item) {
+        if (String(item.customer_id) === String(customerId)) {
+            prods[item.product_name] = true;
+        }
+    });
+    // 2026-09-16: 已出清的货品也要能选到(否则该货品的历史单据无法查看/编辑)
+    (window.CLEARED_BATCHES || []).forEach(function(item) {
+        if (item.product_name && String(item.customer_id) === String(customerId)) {
+            prods[item.product_name] = true;
+        }
+    });
+    Object.keys(prods).sort().forEach(function(name) {
+        var opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        if (name === initRecord.product_name && customerId === initRecord.customer_id) {
+            opt.selected = true;
+        }
+        productSelect.appendChild(opt);
+    });
+    if (Object.keys(prods).length > 0) {
+        productSelect.disabled = false;
+    }
+
+    // 如果是初始客户，直接加载批次
+    if (customerId === initRecord.customer_id) {
+        loadBatches(initRecord.product_name);
+    }
+}
+
+// 填充批次列表（根据客户+货品）
+function loadBatches(productName) {
+    var customerId = customerSelect.value;
+    batchSelect.innerHTML = '<option value="">-- 选择批次 --</option>';
+    batchSelect.disabled = true;
+    batchInput.value = '';
+    areaInput.value = '';
+    roomInput.value = '';
+    stockInfo.textContent = '当前库存：—';
+
+    var batches = [];
+    var area = '', room = '', stockQty = 0;
+    inventory.forEach(function(item) {
+        if (String(item.customer_id) === String(customerId) && item.product_name === productName) {
+            var qty = parseFloat(item.quantity) || 0;
+            var pallets = parseFloat(item.pallet_count) || 0;
+            if (qty > 0 || pallets > 0) {
+                batches.push(item);
+                if (item.batch === (initRecord.batch || '')) {
+                    area = item.warehouse_area || '';
+                    room = item.warehouse_room || '';
+                    stockQty = qty;
+                }
+            }
+        }
+    });
+
+    batches.forEach(function(item, idx) {
+        var qty = parseFloat(item.quantity) || 0;
+        var opt = document.createElement('option');
+        opt.value = item.batch || ('批次' + idx);
+        opt.text = fmtBatch(item.batch) + ' · 余 ' + qty + (item.product_unit || '件')
+                       + ' · ' + (item.warehouse_area || '') + (item.warehouse_room ? '-' + item.warehouse_room : '');
+        opt.dataset.area = item.warehouse_area || '';
+        opt.dataset.room = item.warehouse_room || '';
+        opt.dataset.batch = item.batch || '';
+        opt.dataset.quantity = qty;
+        opt.dataset.inDate = item.in_date || '';
+        if (item.batch === initRecord.batch && productName === initRecord.product_name) {
+            opt.selected = true;
+        }
+        batchSelect.appendChild(opt);
+    });
+
+    // 2026-09-16 (P3): 同品名的"已出清批次"也列出来(置灰), 避免批次选错/不知有几批货
+    (window.CLEARED_BATCHES || []).forEach(function(item) {
+        if (String(item.customer_id) !== String(customerId) || item.product_name !== productName) return;
+        var cb = document.createElement('option');
+        cb.value = item.batch || ('已出清' + Math.random());
+        cb.text = fmtBatch(item.batch) + ' · 已出清 · 入库 ' + (item.in_date || '')
+                      + ' · ' + (item.warehouse_area || '') + (item.warehouse_room ? '-' + item.warehouse_room : '');
+        cb.disabled = true;
+        cb.dataset.cleared = '1';
+        cb.dataset.quantity = 0;
+        batchSelect.appendChild(cb);
+    });
+
+    // 当前单据所属批次若已不在"有库存"列表里, 也要保留一个可选项,
+    // 否则编辑其它字段(数量/日期)时会把批次悄悄改掉
+    var inStockBatchValues = batches.map(function (it) { return it.batch || ''; });
+    if (initRecord.batch && productName === initRecord.product_name
+            && inStockBatchValues.indexOf(initRecord.batch) === -1) {
+        var cur = document.createElement('option');
+        cur.value = initRecord.batch;
+        cur.text = fmtBatch(initRecord.batch) + ' · 已出清（本单据当前批次） · 入库 ' + (initRecord.in_date || '')
+                       + ' · ' + (initRecord.warehouse_area || '') + (initRecord.warehouse_room ? '-' + initRecord.warehouse_room : '');
+        cur.dataset.area = initRecord.warehouse_area || '';
+        cur.dataset.room = initRecord.warehouse_room || '';
+        cur.dataset.batch = initRecord.batch;
+        cur.dataset.quantity = 0;
+        cur.dataset.inDate = initRecord.in_date || '';
+        cur.selected = true;
+        batchSelect.appendChild(cur);
+        batchSelect.disabled = false;
+    }
+
+    if (batches.length > 0) {
+        batchSelect.disabled = false;
+        // 如果是初始货品，填充初始批次信息
+        if (productName === initRecord.product_name) {
+            areaInput.value = area;
+            roomInput.value = room;
+            batchInput.value = initRecord.batch || '';
+            updateStockInfo();
+        }
+    }
+}
+
+function updateStockInfo() {
+    var sel = batchSelect.options[batchSelect.selectedIndex];
+    if (sel && sel.value) {
+        var qty = parseFloat(sel.dataset.quantity) || 0;
+        areaInput.value = sel.dataset.area || '';
+        roomInput.value = sel.dataset.room || '';
+        batchInput.value = sel.dataset.batch || '';
+        inDateInput.value = sel.dataset.inDate || '';
+        stockInfo.textContent = '当前库存：' + qty;
+    }
+}
+
+function updateCustomerName() {
+    var sel = customerSelect.options[customerSelect.selectedIndex];
+    customerNameInput.value = sel ? sel.textContent : '';
+}
+
+customerSelect.addEventListener('change', function() {
+    updateCustomerName();
+    loadProducts(this.value);
+});
+
+productSelect.addEventListener('change', function() {
+    if (this.value) {
+        loadBatches(this.value);
+    }
+});
+
+batchSelect.addEventListener('change', function() {
+    updateStockInfo();
+});
+
+// 初始化加载
+loadProducts(initRecord.customer_id);
+
+// 提交前更新批次字段
+document.getElementById('editForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    batchInput.value = batchSelect.options[batchSelect.selectedIndex]
+        ? (batchSelect.options[batchSelect.selectedIndex].dataset.batch || batchSelect.value)
+        : '';
+    updateCustomerName();
+
+    fetch('', {method: 'POST', body: new FormData(this)})
+    .then(r => r.json())
+    .then(d => {
+        if(d.status==='success'){
+            alert('保存成功！');
+            location.href='/stock-out/';
+        } else {
+            alert('失败：'+(d.message||'未知错误'));
+        }
+    });
+});
+</script>
+{% endblock %}
